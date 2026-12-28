@@ -7,7 +7,8 @@ import {
   Folder,
   FolderPlus,
   Files,
-  HardDrive,
+  Captions,
+  LogOut,
   Keyboard,
   PanelLeft,
   Plus,
@@ -17,6 +18,8 @@ import {
   X,
 } from "lucide-react";
 import {
+  request,
+  type Session,
   clock,
   poster,
   samples,
@@ -34,6 +37,7 @@ export type Modal =
   | "help"
   | "search"
   | "settings"
+  | "subtitles"
   | Project
   | null;
 export function Logo() {
@@ -51,6 +55,8 @@ export function Logo() {
 }
 
 type Props = {
+  session: Session;
+  subtitles: () => void;
   data: Workspace;
   toggle: () => void;
   create: () => void;
@@ -61,6 +67,8 @@ type Props = {
   modal: (value: Modal) => void;
 };
 export function Sidebar({
+  session,
+  subtitles,
   data,
   toggle,
   create,
@@ -181,6 +189,16 @@ export function Sidebar({
             <ChevronDown />
             Media
           </button>
+          <div className="spacer" />
+          {!!data.assets.length && (
+            <button
+              className="icon"
+              title="Import SRT or VTT subtitles"
+              onClick={subtitles}
+            >
+              <Captions />
+            </button>
+          )}
           <button className="icon" title="Import media" onClick={upload}>
             <Upload />
           </button>
@@ -206,11 +224,11 @@ export function Sidebar({
         )}
       </div>
       <button className="workspace" onClick={() => modal("settings")}>
-        <span className="drive">
-          <HardDrive />
+        <span className="drive">{session.email.slice(0, 1).toUpperCase()}</span>
+        <span className="identity">
+          <strong title={session.email}>{session.email}</strong>
+          <small>{session.connected.join(" · ")} connected</small>
         </span>
-        Local workspace
-        <div className="spacer" />
         <Settings2 />
       </button>
     </aside>
@@ -218,6 +236,8 @@ export function Sidebar({
 }
 
 export function Dialog({
+  session,
+  disconnect,
   value,
   data,
   close,
@@ -231,11 +251,15 @@ export function Dialog({
   open: Props["open"];
   save: (name: string, folderId: string) => Promise<void>;
   defaults: DraftSettings;
+  session: Session;
+  disconnect: () => Promise<void>;
 }) {
   const project = typeof value === "object" ? value : null;
   const [name, setName] = useState(project?.name ?? "");
   const [folder, setFolder] = useState(project?.folderId ?? "");
   const dialog = useRef<HTMLDialogElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     dialog.current?.showModal();
@@ -243,12 +267,14 @@ export function Dialog({
   const title = project
     ? "Project settings"
     : value === "settings"
-      ? "Local workspace"
-      : value === "folder"
-        ? "New folder"
-        : value === "search"
-          ? "Find a project"
-          : "Editing guide";
+      ? "Account settings"
+      : value === "subtitles"
+        ? "Import subtitles"
+        : value === "folder"
+          ? "New folder"
+          : value === "search"
+            ? "Find a project"
+            : "Editing guide";
   const results = [
     ...data.projects.map((p) => ({ ...p, saved: true })),
     ...starters,
@@ -283,7 +309,7 @@ export function Dialog({
             <p>
               Choose Edit for Reels or Shorts, one or two words per caption, and
               camera motion. Try “Zoom on impact lines” or quote a spoken
-              phrase. Captions use English Whisper.
+              phrase. Import SRT or VTT from Media for word timing.
             </p>
             <p>
               For B-roll, attach your main video first, then named cutaways. Ask
@@ -299,9 +325,68 @@ export function Dialog({
               Send edit <kbd>Enter</kbd> New line <kbd>Shift Enter</kbd>
             </div>
           </>
+        ) : value === "subtitles" ? (
+          <>
+            <p>
+              Choose a clip and its timed subtitle file. This replaces any
+              previous subtitles for that clip. Times are split evenly between
+              words in each cue.
+            </p>
+            <form
+              onChange={() => {
+                setMessage("");
+                setError("");
+              }}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                setSaving(true);
+                setError("");
+                try {
+                  const file = form.get("file") as File;
+                  if (file.size > 120000)
+                    throw Error("Choose a subtitle file under 120 KB.");
+                  const { words } = await request<{ words: number }>(
+                    "/assets/" + form.get("clip") + "/subtitles",
+                    { text: await file.text() },
+                    "PUT",
+                  );
+                  setMessage(
+                    words +
+                      " words imported. Ask for captions or an impact zoom in the next edit.",
+                  );
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setSaving(false);
+                }
+              }}
+            >
+              <label>
+                Source clip
+                <select name="clip">
+                  {data.assets.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Subtitle file
+                <input name="file" type="file" accept=".vtt,.srt" required />
+              </label>
+              {error && <p role="alert">{error}</p>}
+              {message && <p role="status">{message}</p>}
+              <button className="primary" disabled={saving}>
+                {saving ? "Importing…" : "Import subtitles"}
+              </button>
+            </form>
+          </>
         ) : value === "settings" ? (
           <>
             <p>
+              <strong className="account-email">{session.email}</strong>
               Footage and exports stay on this computer. Project details,
               prompts and activity are saved to Neon. Voice input uses your
               browser’s speech service.
@@ -316,8 +401,9 @@ export function Dialog({
               <label>
                 Default AI model
                 <select name="model" defaultValue={defaults.model}>
-                  <option>MiniLM</option>
-                  <option>BGE Small</option>
+                  {session.connected.map((model) => (
+                    <option key={model}>{model}</option>
+                  ))}
                 </select>
               </label>
               <label>
@@ -330,6 +416,26 @@ export function Dialog({
               </label>
               <button className="primary">Save defaults</button>
             </form>
+            <div className="account-footer">
+              <p>Disconnecting leaves your desktop apps signed in.</p>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setSaving(true);
+                  try {
+                    await disconnect();
+                  } catch (e) {
+                    setError((e as Error).message);
+                    setSaving(false);
+                  }
+                }}
+              >
+                <LogOut />
+                Disconnect
+              </button>
+            </div>
+            {error && <p role="alert">{error}</p>}
           </>
         ) : value === "search" ? (
           <>

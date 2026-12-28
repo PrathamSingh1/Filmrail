@@ -166,7 +166,7 @@ export function EditSettings({
               onChange={(e) => change(e.target.value)}
             />
             <div className="skill-path">
-              <code>skills/{slot}/SKILL.md</code>
+              <code>{slot}/SKILL.md</code>
               <label>
                 <FileUp />
                 Import
@@ -192,8 +192,8 @@ export function EditSettings({
               </label>
             </div>
             <p>
-              Saved locally for future edits. Clear the text and save to disable
-              this file.
+              Saved for this account. Applied rules go to your editor. Clear the
+              text and save to disable this file.
             </p>
           </>
         )}

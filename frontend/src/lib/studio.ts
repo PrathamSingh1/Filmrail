@@ -1,4 +1,17 @@
-export const api = "http://127.0.0.1:4000";
+export const api =
+  typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? "http://localhost:4000"
+    : "http://127.0.0.1:4000";
+export type Provider = "Codex" | "Claude";
+export type Session = {
+  id: string;
+  email: string;
+  connected: Provider[];
+  preferred: Provider;
+};
+export function activeModel(account: Session, model?: string) {
+  return account.connected.find((name) => name === model) ?? account.preferred;
+}
 export type Project = { id: string; name: string; folderId?: string | null };
 export type Asset = {
   id: string;
@@ -94,7 +107,7 @@ export const emptyDraft = (): Draft => ({
   },
   sources: [],
   prompt: "",
-  model: "MiniLM",
+  model: "",
   effort: "Medium",
 });
 export const starters: Tab[] = [
@@ -137,6 +150,8 @@ export async function request<T>(
   const form = body instanceof FormData;
   const response = await fetch(api + path, {
     method,
+    credentials: "include",
+    cache: "no-store",
     headers: body && !form ? { "Content-Type": "application/json" } : {},
     body: form ? body : JSON.stringify(body),
   }).catch(() => {
@@ -144,7 +159,16 @@ export async function request<T>(
       `Cannot reach ${api} from ${window.location.origin}. Check the API and allowed frontend port.`,
     );
   });
-  const data = await response.json();
+  if (response.status === 401)
+    window.dispatchEvent(new Event("filmrail-expired"));
+  const data = await response
+    .json()
+    .catch(() => ({
+      error:
+        response.status === 404
+          ? "Item unavailable in this account."
+          : "Request failed.",
+    }));
   if (!response.ok)
     throw new Error(data.error || "Request failed. Please try again.");
   return data;

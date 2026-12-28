@@ -20,6 +20,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { poster, samples, type Draft, type Asset } from "../lib/studio";
 
 type Props = {
+  models: string[];
   preferences: () => void;
   draft: Draft;
   update: (change: Partial<Draft>) => void;
@@ -94,7 +95,7 @@ const suggestions = [
   {
     label: "Make a short",
     Icon: RectangleVertical,
-    text: "Create a fast-paced 15 second vertical short with captions.",
+    text: "Create a fast-paced 15 second vertical short with a slow zoom in.",
   },
   {
     label: "Cinematic edit",
@@ -110,7 +111,7 @@ export function FilmStack() {
         <motion.div
           key={asset.id}
           className={"frame frame" + i}
-          initial={{ opacity: 0, y: 7, rotate: 0 }}
+          initial={false}
           animate={{ opacity: 1, y: 0, rotate: [-14, 0, 14][i] }}
           transition={{ duration: 0.32, ease: [0.2, 0.8, 0.25, 1] }}
         >
@@ -122,6 +123,7 @@ export function FilmStack() {
 }
 
 export function Composer({
+  models,
   preferences,
   draft,
   update,
@@ -166,10 +168,10 @@ export function Composer({
   function selector(key: "model" | "effort") {
     const options =
       key === "model"
-        ? [
-            ["MiniLM", "Fast local matching"],
-            ["BGE Small", "Detailed local matching"],
-          ]
+        ? models.map((name) => [
+            name,
+            name === "Codex" ? "ChatGPT account" : "Claude Code account",
+          ])
         : [
             ["Low", "854 px"],
             ["Medium", "1280 px"],
@@ -183,7 +185,7 @@ export function Composer({
           onClick={() => setMenu(menu === key ? null : key)}
         >
           {key === "model" ? <Sparkles /> : <ChartNoAxesColumnIncreasing />}
-          {draft[key]}
+          <span>{draft[key]}</span>
           <ChevronDown />
         </button>
         <AnimatePresence>
@@ -193,10 +195,11 @@ export function Composer({
               initial={{ opacity: 0, y: 4, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, scale: 0.98 }}
-              transition={{ duration: 0.13 }}
+              style={{ transformOrigin: "bottom left" }}
+              transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
             >
               <small>
-                {key === "model" ? "Local AI model" : "Render effort"}
+                {key === "model" ? "Connected editors" : "Render effort"}
               </small>
               {options.map(([label, detail]) => (
                 <button

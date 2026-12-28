@@ -2,6 +2,7 @@ import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import "./studio.css";
 import "./editor.css";
+import "./account.css";
 
 export const metadata = {
   title: "Filmrail — Video editor",

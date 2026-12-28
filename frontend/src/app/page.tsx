@@ -12,12 +12,15 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
+import { AccountGate } from "../components/Account";
 import { Composer, FilmStack } from "../components/Composer";
 import { Dialog, Sidebar, type Modal } from "../components/Sidebar";
 import { Conversation, Preview } from "../components/Editor";
 import { EditSettings } from "../components/EditSettings";
 import {
   api,
+  activeModel,
+  type Session,
   emptyDraft,
   importAsset,
   original,
@@ -36,9 +39,24 @@ import {
 const blank = (id: string): Tab => ({ id, name: "Untitled project" });
 const empty: Workspace = { projects: [], folders: [], assets: [] };
 type Defaults = Pick<Draft, "model" | "effort">;
-const initialDefaults = { model: "MiniLM", effort: "Medium" };
-
-export default function Studio() {
+export default function Page() {
+  return (
+    <AccountGate>
+      {(session, disconnect) => (
+        <Studio key={session.id} session={session} disconnect={disconnect} />
+      )}
+    </AccountGate>
+  );
+}
+function Studio({
+  session,
+  disconnect,
+}: {
+  session: Session;
+  disconnect: () => Promise<void>;
+}) {
+  const initialDefaults = { model: session.preferred, effort: "Medium" };
+  const storageKey = "filmrail-defaults-" + session.id;
   const [data, setData] = useState<Workspace>(empty);
   const [tabs, setTabs] = useState<Tab[]>([blank("new")]);
   const [current, setCurrent] = useState("new");
@@ -62,8 +80,12 @@ export default function Studio() {
   }, [current]);
   const runs = histories[current] ?? [];
   const latest = runs.at(-1);
-  const draft = drafts[current] ??
+  const savedDraft = drafts[current] ??
     tab.initial ?? { ...emptyDraft(), ...defaults };
+  const draft = {
+    ...savedDraft,
+    model: activeModel(session, savedDraft.model || defaults.model),
+  };
   const working = latest?.status === "running";
   const preview = runs.find((r) => r.id === selection) ?? latest;
   const waiting = tab.saved && !histories[current];
@@ -86,13 +108,24 @@ export default function Studio() {
   useEffect(() => {
     refresh();
     setCollapsed(window.innerWidth <= 900);
-    const saved = localStorage.getItem("filmrail-defaults");
-    if (saved) setDefaults(JSON.parse(saved));
+    const saved = localStorage.getItem(storageKey);
+    if (saved)
+      try {
+        const prefs = JSON.parse(saved);
+        setDefaults({
+          model: activeModel(session, prefs.model),
+          effort: prefs.effort,
+        });
+      } catch {
+        localStorage.removeItem(storageKey);
+      }
   }, [refresh]);
 
   useEffect(() => {
     if (!tab.saved) return;
-    const events = new EventSource(api + "/projects/" + current + "/events");
+    const events = new EventSource(api + "/projects/" + current + "/events", {
+      withCredentials: true,
+    });
     events.onmessage = (event) => {
       const message = JSON.parse(event.data);
       setHistories((old) => ({
@@ -107,7 +140,7 @@ export default function Studio() {
   useEffect(() => {
     if (!latest || drafts[current]) return;
     update({
-      model: latest.model,
+      model: activeModel(session, latest.model),
       effort: latest.effort,
       options: latest.options ?? emptyDraft().options,
     });
@@ -156,7 +189,7 @@ export default function Studio() {
     if (modal === "settings") {
       const settings = { model: name, effort: folderId };
       setDefaults(settings);
-      localStorage.setItem("filmrail-defaults", JSON.stringify(settings));
+      localStorage.setItem(storageKey, JSON.stringify(settings));
       if (!latest) update(settings);
     } else if (modal === "folder") {
       const folder = await request<Project>("/folders", { name });
@@ -310,6 +343,7 @@ export default function Studio() {
   }
   const composer = (
     <Composer
+      models={session.connected}
       preferences={() => setModal("preferences")}
       key={current}
       draft={draft}
@@ -343,6 +377,8 @@ export default function Studio() {
               onClick={() => setCollapsed(true)}
             />
             <Sidebar
+              session={session}
+              subtitles={() => setModal("subtitles")}
               data={data}
               toggle={() => setCollapsed(true)}
               current={current}
@@ -501,7 +537,12 @@ export default function Studio() {
         ) : (
           modal && (
             <Dialog
-              defaults={defaults}
+              session={session}
+              disconnect={disconnect}
+              defaults={{
+                ...defaults,
+                model: activeModel(session, defaults.model),
+              }}
               value={modal}
               close={() => setModal(null)}
               data={data}
