@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { extractSpeech, file, input, runTool } from "../lib/media.js";
 import type { Plan } from "./planner.js";
+import { cameraFilter } from "./motion.js";
 
 export const grades = {
   cinematic: "eq=contrast=1.13:saturation=0.88,colorbalance=bs=0.06:rh=0.08",
@@ -105,7 +106,10 @@ export async function renderVideo(
   filters.push(
     inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
   );
-  const effects = ["null"];
+  const last = clips.at(-1)!;
+  const effects = [
+    cameraFilter(plan.zoom, last.offset + last.duration, plan.hits),
+  ];
   if (hasCaptions) effects.push("ass=" + run.id + ".ass");
   if (plan.title) {
     await writeFile(file(run.id, ".txt"), plan.title);

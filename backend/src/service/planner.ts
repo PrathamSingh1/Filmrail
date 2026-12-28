@@ -1,5 +1,6 @@
 import { env, pipeline } from "@huggingface/transformers";
 import type { Instruction } from "../validation/input.js";
+import type { Zoom } from "./motion.js";
 
 env.cacheDir = ".cache/models";
 
@@ -51,6 +52,8 @@ export function planEdits(
   let style = inferred;
   let platform: Platform = "original";
   let captionWords: 1 | 2 = 2;
+  let zoom: Zoom = "off",
+    impactPhrase = "";
   let aspect = reference ? reference.width / reference.height : 0;
   let limit = reference?.duration ?? Infinity;
   let speed = 1,
@@ -62,7 +65,25 @@ export function planEdits(
     reverse = false;
   let title = "";
   for (const prompt of prompts) {
-    const text = prompt.toLowerCase();
+    const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
+    if (/zoom|push[ -]?in|pull[ -]?out|punch[ -]?in/.test(text)) {
+      impactPhrase =
+        prompt.match(
+          /(?:on|when (?:i|they) say|line)\s*[: ]*\s*["“]([^"”]+)["”]/i,
+        )?.[1] ?? "";
+      if (
+        /(?:no|disable|remove|without) (?:the |all )?(?:zoom|camera)|zoom off/.test(
+          text,
+        )
+      )
+        zoom = "off";
+      else if (
+        impactPhrase ||
+        /impact|emphasis|punch|key (line|word)|important/.test(text)
+      )
+        zoom = "impact";
+      else zoom = /zoom(?:ing)?[ -]?out|pull[ -]?out/.test(text) ? "out" : "in";
+    }
     if (/\b(insta(?:gram)?|reels?)\b/.test(text)) platform = "reels";
     if (/\b(youtube|yt shorts?|shorts)\b/.test(text)) platform = "shorts";
     if (
@@ -87,7 +108,12 @@ export function planEdits(
     if (/landscape|horizontal|16:9|widescreen/.test(text)) aspect = 16 / 9;
     if (/square|1:1/.test(text)) aspect = 1;
     if (/faster|fast.paced|speed up/.test(text)) speed = 1.3;
-    if (/slow/.test(text)) speed = 0.75;
+    if (
+      /slow/.test(text) &&
+      (!/zoom|push[ -]?in|pull[ -]?out/.test(text) ||
+        /slow motion|slow down (the )?(video|footage)/.test(text))
+    )
+      speed = 0.75;
     if (/normal speed/.test(text)) speed = 1;
     const seconds = text.match(
       /\b(\d{1,4}(?:\.\d+)?)\s*[- ]?(?:s|sec|secs|seconds?)\b/,
@@ -116,6 +142,9 @@ export function planEdits(
     style,
     platform,
     captionWords,
+    zoom,
+    impactPhrase,
+    hits: [] as number[],
     aspect,
     limit,
     speed,

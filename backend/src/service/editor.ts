@@ -6,6 +6,7 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import type { Instruction } from "../validation/input.js";
 import { planEdits, predictStyle, type Plan } from "./planner.js";
 import { buildTimeline, renderVideo, type Clip } from "./render.js";
+import { impactTimes } from "./motion.js";
 import {
   captionCues,
   captionTrack,
@@ -138,12 +139,18 @@ async function edit(
     ],
     [
       "MOTION",
-      "Preparing titles and captions",
+      "Timing captions and camera motion",
       async () => {
         const notes = [];
         if (plan.title) notes.push("Opening title “" + plan.title + "”");
         if (plan.fade) notes.push("Fade in and out");
-        if (plan.captions) {
+        if (plan.zoom === "in" || plan.zoom === "out")
+          notes.push(
+            "Gentle zoom " +
+              plan.zoom +
+              " with eased motion, preserving playback speed.",
+          );
+        if (plan.captions || plan.zoom === "impact") {
           const transcripts = new Map<string, Word[]>();
           for (const asset of audio.filter((a) =>
             clips.some((c) => c.assetId === a.id),
@@ -154,6 +161,19 @@ async function edit(
             );
           }
           const words = mapDialogue(clips, plan.speed, transcripts);
+          if (plan.zoom === "impact") {
+            plan.hits = impactTimes(words, plan.impactPhrase);
+            notes.push(
+              plan.hits.length
+                ? "Zoom peaks at " +
+                    plan.hits.map((t) => t.toFixed(2) + "s").join(", ") +
+                    (plan.impactPhrase
+                      ? " on your quoted words."
+                      : " on emphasized words and phrase endings.")
+                : "No matching dialogue. Kept the framing steady.",
+            );
+          }
+          if (!plan.captions) return notes.join(". ");
           const last = clips.at(-1)!;
           const cues = captionCues(
             words,
@@ -183,7 +203,7 @@ async function edit(
         return notes.join(". ");
       },
       () =>
-        plan.title || plan.fade || plan.captions
+        plan.title || plan.fade || plan.captions || plan.zoom !== "off"
           ? undefined
           : "No text or motion requested.",
     ],
