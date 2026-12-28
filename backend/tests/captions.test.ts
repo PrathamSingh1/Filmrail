@@ -1,5 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
+test("splitting through a word preserves a single cue even after reordering", () => {
+  const a = { assetId: "a", start: 0, duration: 1, offset: 0 };
+  const b = { ...a, start: 1, offset: 1 };
+  const transcript = new Map([
+    ["a", [{ text: "speech", start: 0.85, end: 1.2 }]],
+  ]);
+  const [cue] = mapDialogue([a, b], 1, transcript);
+  assert.equal(cue.start, 0.85);
+  assert.equal(cue.end, 1.2);
+  const swapped = mapDialogue(
+    [
+      { ...b, offset: 0 },
+      { ...a, offset: 1 },
+    ],
+    1,
+    transcript,
+  );
+  assert.equal(swapped.length, 1);
+  assert.equal(swapped[0].start, 0);
+});
 import {
   captionCues,
   captionTrack,

@@ -100,20 +100,27 @@ export function mapDialogue(
   speed: number,
   transcripts: Map<string, Word[]>,
 ) {
-  const dialogue: Word[] = [];
+  // A split can bisect a Whisper token. Keep the longer portion once, or
+  // merge both when the original pieces are still adjacent in the edit.
+  const mapped = new Map<Word, Word>();
   for (const clip of clips) {
     for (const word of transcripts.get(clip.assetId) ?? []) {
       const start = Math.max(0, (word.start - clip.start) / speed);
       const end = Math.min(clip.duration, (word.end - clip.start) / speed);
-      if (end > start)
-        dialogue.push({
-          ...word,
-          start: clip.offset + start,
-          end: clip.offset + end,
-        });
+      if (end <= start) continue;
+      const cue = {
+        text: word.text,
+        start: clip.offset + start,
+        end: clip.offset + end,
+      };
+      const previous = mapped.get(word);
+      if (previous && Math.abs(previous.end - cue.start) < 0.001)
+        previous.end = cue.end;
+      else if (!previous || end - start > previous.end - previous.start)
+        mapped.set(word, cue);
     }
   }
-  return dialogue;
+  return [...mapped.values()].sort((a, b) => a.start - b.start);
 }
 
 export function captionCues(words: Word[], limit: 1 | 2, duration: number) {

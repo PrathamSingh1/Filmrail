@@ -175,7 +175,9 @@ async function edit(
               ? "Reversed clip order. "
               : "Kept attachment order. ") +
           clips.length +
-          " segments on the timeline."
+          (clips.length === 1
+            ? " segment on the timeline."
+            : " segments on the timeline.")
         );
       },
     ],
@@ -246,7 +248,7 @@ async function edit(
           notes.push(asset.name + " at " + start.toFixed(2) + "s");
         }
         return (
-          "First clip supplies continuous audio. Matched attached filenames to nearby words or the prompt. " +
+          "Kept the main soundtrack. Matched attached filenames to nearby words or the prompt. " +
           notes.join(", ")
         );
       },
@@ -315,7 +317,7 @@ async function edit(
                 : "No matching dialogue. Kept the framing steady.",
             );
           }
-          if (!plan.captions) return notes.join(". ");
+          if (!plan.captions) return notes.join("\n");
           const last = clips.at(-1)!;
           const cues = captionCues(
             words,
@@ -336,13 +338,14 @@ async function edit(
               cues.length +
                 " timed captions · " +
                 plan.platform +
-                " layout · up to " +
-                plan.captionWords +
-                " words per cue",
+                " layout · " +
+                (plan.captionWords === 1
+                  ? "one word per cue"
+                  : "up to two words per cue"),
             );
           } else notes.push("No speech found to caption");
         }
-        return notes.join(". ");
+        return notes.join("\n");
       },
       () =>
         plan.title || plan.fade || plan.captions || plan.zoom !== "off"
@@ -353,8 +356,11 @@ async function edit(
       "AUDIO",
       "Placing transition effects",
       async () =>
-        transitionTimes(plan, clips).length +
-        " subtle sweeps at cuts, B-roll entrances or zoom peaks. Limited the mix to prevent clipping.",
+        "Added quiet sweeps at " +
+        transitionTimes(plan, clips)
+          .map((t) => t.toFixed(2) + "s")
+          .join(", ") +
+        ". Limited the mix to prevent clipping.",
       () =>
         !plan.sfx
           ? "No sound effects requested."
