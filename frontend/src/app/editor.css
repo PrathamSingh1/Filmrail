@@ -16,6 +16,8 @@
   border-right: 1px solid var(--line);
 }
 .conversation {
+  overflow-anchor: none;
+  scrollbar-gutter: stable;
   flex: 1;
   overflow: auto;
   scrollbar-width: thin;
@@ -76,10 +78,15 @@
   margin: 17px 0 6px;
 }
 .feed-title strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 550;
   letter-spacing: -0.015em;
 }
 .feed-title span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   font-size: 12px;
   margin-left: auto;
@@ -101,7 +108,7 @@
 }
 .action summary {
   display: grid;
-  grid-template-columns: 32px 60px 1fr 16px;
+  grid-template-columns: 6ch 60px minmax(0, 1fr) 16px;
   align-items: center;
   gap: 6px;
   padding: 9px 6px;
@@ -114,6 +121,10 @@
 }
 .action summary::-webkit-details-marker {
   display: none;
+}
+.action summary span {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 .action time {
   color: #95959d;
@@ -224,6 +235,7 @@
   font-size: 13px;
 }
 .preview-tools {
+  flex-wrap: wrap;
   min-height: 36px;
 }
 .toggle {
@@ -278,6 +290,17 @@
   color: #c8c8d0;
   font-size: 13px;
 }
+.stage span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.stage time {
+  flex: none;
+  min-width: 5ch;
+  text-align: right;
+}
 .stage time,
 .segments button {
   font: 12px var(--mono);
@@ -289,8 +312,12 @@
 .source-switch {
   overflow: auto;
 }
+.source-switch button {
+  border: 1px solid transparent;
+  flex: none;
+}
 .source-switch button[aria-pressed="true"] {
-  border: 1px solid white;
+  border-color: white;
 }
 .source-switch img {
   width: 50px;
@@ -427,7 +454,7 @@ progress {
   }
   .action summary {
     font-size: 12px;
-    grid-template-columns: 28px 55px 1fr 14px;
+    grid-template-columns: 6ch 55px minmax(0, 1fr) 14px;
   }
 }
 .scrubber {

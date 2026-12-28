@@ -293,10 +293,27 @@ export function Dialog({
           : value === "search"
             ? "Find a project"
             : "Editing guide";
-  const results = [
-    ...data.projects.map((p) => ({ ...p, saved: true })),
-    ...starters,
-  ].filter((p) => p.name.toLowerCase().includes(name.trim().toLowerCase()));
+  const [highlight, setHighlight] = useState(0);
+  const results: Tab[] =
+    value === "search"
+      ? [
+          ...data.projects.map((p) => ({ ...p, saved: true })),
+          ...starters,
+        ].filter((p) =>
+          p.name.toLowerCase().includes(name.trim().toLowerCase()),
+        )
+      : [];
+  const active = results[highlight];
+  useEffect(() => {
+    if (active)
+      document
+        .getElementById("result-" + active.id)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [active?.id]);
+  function choose(tab: Tab) {
+    open(tab);
+    close();
+  }
   return (
     <dialog
       ref={dialog}
@@ -459,25 +476,63 @@ export function Dialog({
           <>
             <input
               autoFocus
-              type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="true"
+              aria-controls="project-results"
+              aria-label="Search projects"
+              aria-activedescendant={active ? "result-" + active.id : undefined}
+              type="text"
+              autoComplete="off"
               placeholder="Search projects…"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setHighlight(0);
+                setName(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (!results.length || e.nativeEvent.isComposing) return;
+                if (e.key === "Enter" && active) {
+                  e.preventDefault();
+                  choose(active);
+                }
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setHighlight(
+                    (i) =>
+                      (i + (e.key === "ArrowDown" ? 1 : -1) + results.length) %
+                      results.length,
+                  );
+                }
+              }}
             />
-            {results.map((p) => (
-              <button
-                key={p.id}
-                className="result"
-                onClick={() => {
-                  open(p);
-                  close();
-                }}
-              >
-                <Clapperboard />
-                {p.name}
-              </button>
-            ))}
-            {!results.length && <p>No matching projects.</p>}
+            <div id="project-results" role="listbox" aria-label="Projects">
+              {results.map((p) => (
+                <button
+                  key={p.id}
+                  title={p.name}
+                  role="option"
+                  tabIndex={-1}
+                  id={"result-" + p.id}
+                  aria-selected={active === p}
+                  className="result"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => choose(p)}
+                >
+                  <Clapperboard />
+                  <span>{p.name}</span>
+                  <small>
+                    {p.initial
+                      ? "Sample"
+                      : data.folders.find((f) => f.id === p.folderId)?.name}
+                  </small>
+                </button>
+              ))}
+              {!results.length && <p role="status">No matching projects.</p>}
+            </div>
+            <div className="search-hint">
+              <kbd>↑ ↓</kbd> Select <kbd>Enter</kbd> Open <kbd>Esc</kbd> Close
+            </div>
           </>
         ) : (
           <form

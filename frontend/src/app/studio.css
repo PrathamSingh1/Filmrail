@@ -867,12 +867,96 @@ dialog select {
   font-size: 13px;
   font-weight: 550;
 }
+#project-results {
+  height: clamp(112px, 35dvh, 266px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+#project-results p {
+  padding: 20px 4px;
+}
+.result[aria-selected="true"] {
+  background: #363639;
+  color: white;
+}
+.result span {
+  flex: 1;
+}
+.result small {
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.search-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  padding-top: 14px;
+  border-top: 1px solid #38383a;
+  margin-top: 8px;
+}
+.search-hint kbd {
+  margin: 0 0 0 5px;
+}
 .result {
+  transition: none;
   justify-content: flex-start;
   text-align: left;
   padding: 10px;
   width: 100%;
   white-space: normal;
+}
+@media (pointer: coarse) {
+  button,
+  a,
+  summary {
+    touch-action: manipulation;
+    user-select: none;
+  }
+  .search-hint,
+  nav kbd {
+    display: none;
+  }
+  .project-row .more {
+    opacity: 1;
+  }
+  .project-row button:first-child,
+  .folder,
+  nav button,
+  .result,
+  .section-name button,
+  .action summary {
+    min-height: 44px;
+  }
+  .tab .icon,
+  .attachment .icon {
+    width: 30px;
+    height: 30px;
+  }
+  dialog select,
+  dialog input,
+  .edit-settings textarea,
+  .cut-controls label input {
+    font-size: 16px;
+  }
+  .media-grid button,
+  .project-row .more {
+    touch-action: pan-y;
+  }
+}
+@media (max-width: 390px) {
+  .filmstack {
+    margin-inline: calc(50% - 140px);
+  }
+  .dialog-content {
+    padding: 16px;
+  }
 }
 @keyframes spin {
   to {

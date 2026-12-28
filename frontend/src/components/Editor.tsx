@@ -47,9 +47,20 @@ function Wave() {
       }
     };
     draw(0);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      gsap.ticker.add(draw);
-    return () => gsap.ticker.remove(draw);
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      gsap.ticker.remove(draw);
+      if (!preference.matches && !document.hidden) gsap.ticker.add(draw);
+      else draw(0);
+    };
+    sync();
+    preference.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      gsap.ticker.remove(draw);
+      preference.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
   return <canvas width="260" height="60" ref={ref} aria-hidden />;
 }
@@ -150,7 +161,11 @@ function Turn({
           <Sparkles />
         )}
         <strong>{titles[run.status]}</strong>
-        <span>{run.events.length} actions</span>
+        <span>
+          {run.events.length === 1
+            ? "1 action"
+            : run.events.length + " actions"}
+        </span>
         <ChevronDown />
       </button>
       {open && (
@@ -336,9 +351,12 @@ export function Preview({
           ))}
         </div>
       )}
-      <div className="stage" role="status">
+      <div className="stage">
         {working ? <ScanLine /> : <Film />}
-        <span>
+        <span
+          role="status"
+          title={working ? active?.title : titles[run.status]}
+        >
           {working ? active?.title || "Preparing edit…" : titles[run.status]}
         </span>
         <div className="spacer" />
