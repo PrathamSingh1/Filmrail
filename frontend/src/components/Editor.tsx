@@ -15,7 +15,6 @@ import {
   ScanLine,
   Sparkles,
 } from "lucide-react";
-import { motion } from "motion/react";
 import {
   clock,
   media,
@@ -153,11 +152,7 @@ function Turn({
         <ChevronDown />
       </button>
       {open && (
-        <motion.div
-          initial={{ opacity: 0, y: -3 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16 }}
-        >
+        <>
           {run.events.map((e) => (
             <Action key={e.id} event={e} run={run} />
           ))}
@@ -166,7 +161,7 @@ function Turn({
               View this version
             </button>
           )}
-        </motion.div>
+        </>
       )}
     </article>
   );
