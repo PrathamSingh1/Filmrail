@@ -52,7 +52,7 @@ export async function renderVideo(
   assets: Asset[],
   clips: Clip[],
   plan: Plan,
-  subtitled: Set<string>,
+  hasCaptions: boolean,
   preview: boolean,
   signal: AbortSignal,
   report: (percent: number) => void,
@@ -87,11 +87,6 @@ export async function renderVideo(
       "format=yuv420p",
       grades[plan.style],
     ];
-    if (subtitled.has(asset.id))
-      video.push(
-        "setpts=PTS+" + clip.start + "/TB",
-        "subtitles=" + asset.id + ".srt",
-      );
     video.push("setpts=(PTS-STARTPTS)/" + plan.speed, "fps=24");
     filters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
     const sound =
@@ -111,6 +106,7 @@ export async function renderVideo(
     inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
   );
   const effects = ["null"];
+  if (hasCaptions) effects.push("ass=" + run.id + ".ass");
   if (plan.title) {
     await writeFile(file(run.id, ".txt"), plan.title);
     effects.push(

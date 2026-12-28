@@ -41,12 +41,16 @@ export async function predictStyle(text: string, model: Instruction["model"]) {
   }
 }
 
+export type Platform = "original" | "reels" | "shorts";
+
 export function planEdits(
   prompts: string[],
   inferred: keyof typeof styles,
   reference?: { width: number; height: number; duration: number },
 ) {
   let style = inferred;
+  let platform: Platform = "original";
+  let captionWords: 1 | 2 = 2;
   let aspect = reference ? reference.width / reference.height : 0;
   let limit = reference?.duration ?? Infinity;
   let speed = 1,
@@ -59,6 +63,19 @@ export function planEdits(
   let title = "";
   for (const prompt of prompts) {
     const text = prompt.toLowerCase();
+    if (/\b(insta(?:gram)?|reels?)\b/.test(text)) platform = "reels";
+    if (/\b(youtube|yt shorts?|shorts)\b/.test(text)) platform = "shorts";
+    if (
+      /\b(original (frame|format|aspect)|landscape|horizontal|16:9|widescreen|square|1:1)\b/.test(
+        text,
+      )
+    ) {
+      platform = "original";
+      aspect = 0;
+    }
+    if (platform !== "original") aspect = 9 / 16;
+    if (/\b(single|one|1)[ -]word\b/.test(text)) captionWords = 1;
+    if (/\b(two|2)[ -]words?\b/.test(text)) captionWords = 2;
     if (/cinema|dramatic|movie|trailer/.test(text)) style = "cinematic";
     if (/warm|golden|vintage/.test(text)) style = "warm";
     if (/cool|cold|icy/.test(text)) style = "cool";
@@ -97,6 +114,8 @@ export function planEdits(
   }
   return {
     style,
+    platform,
+    captionWords,
     aspect,
     limit,
     speed,

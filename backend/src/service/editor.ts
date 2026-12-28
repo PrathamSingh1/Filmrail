@@ -1,4 +1,4 @@
-import { access } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { db } from "../lib/db.js";
 import { file, probeVideo } from "../lib/media.js";
 import { performSteps, streams, updateRun } from "../repository/history.js";
@@ -6,7 +6,13 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import type { Instruction } from "../validation/input.js";
 import { planEdits, predictStyle, type Plan } from "./planner.js";
 import { buildTimeline, renderVideo, type Clip } from "./render.js";
-import { transcribe } from "./captions.js";
+import {
+  captionCues,
+  captionTrack,
+  mapDialogue,
+  transcribe,
+  type Word,
+} from "./captions.js";
 
 async function edit(
   run: Run,
@@ -14,7 +20,7 @@ async function edit(
   reference: Asset | undefined,
   signal: AbortSignal,
 ) {
-  const subtitled = new Set<string>();
+  let hasCaptions = false;
   const audio = assets.filter((a) => a.hasAudio);
   let plan: Plan;
   let clips: Clip[];
@@ -138,15 +144,41 @@ async function edit(
         if (plan.title) notes.push("Opening title “" + plan.title + "”");
         if (plan.fade) notes.push("Fade in and out");
         if (plan.captions) {
-          for (const asset of audio) {
-            if (await transcribe(asset.id, asset.duration, signal))
-              subtitled.add(asset.id);
+          const transcripts = new Map<string, Word[]>();
+          for (const asset of audio.filter((a) =>
+            clips.some((c) => c.assetId === a.id),
+          )) {
+            transcripts.set(
+              asset.id,
+              await transcribe(asset.id, asset.duration, signal),
+            );
           }
-          notes.push(
-            subtitled.size
-              ? "English Whisper subtitles for " + subtitled.size + " clips"
-              : "No speech found to caption",
+          const words = mapDialogue(clips, plan.speed, transcripts);
+          const last = clips.at(-1)!;
+          const cues = captionCues(
+            words,
+            plan.captionWords,
+            last.offset + last.duration,
           );
+          if (cues.length) {
+            await writeFile(
+              file(run.id, ".ass"),
+              captionTrack(
+                cues,
+                plan.platform,
+                plan.aspect || assets[0].width / assets[0].height,
+              ),
+            );
+            hasCaptions = true;
+            notes.push(
+              cues.length +
+                " timed captions · " +
+                plan.platform +
+                " layout · up to " +
+                plan.captionWords +
+                " words per cue",
+            );
+          } else notes.push("No speech found to caption");
         }
         return notes.join(". ");
       },
@@ -164,7 +196,7 @@ async function edit(
           assets,
           clips,
           plan,
-          subtitled,
+          hasCaptions,
           true,
           signal,
           report,
@@ -183,7 +215,7 @@ async function edit(
           assets,
           clips,
           plan,
-          subtitled,
+          hasCaptions,
           false,
           signal,
           report,
