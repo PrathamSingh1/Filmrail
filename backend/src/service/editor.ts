@@ -8,6 +8,7 @@ import { readSkills, resolveSkills } from "./skills.js";
 import { bestMatch, planEdits, predictStyle, type Plan } from "./planner.js";
 import {
   buildTimeline,
+  manualTimeline,
   renderVideo,
   transitionTimes,
   type Clip,
@@ -33,6 +34,7 @@ async function edit(
   let plan: Plan;
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
+  const options = editOptions.parse(run.options ?? {});
   let words: Word[] = [];
   return performSteps(run, signal, [
     [
@@ -88,7 +90,6 @@ async function edit(
           prompts.join(" "),
           run.model as Instruction["model"],
         );
-        const options = editOptions.parse(run.options ?? {});
         const intended = planEdits(prompts, style, reference);
         const platform =
           options.platform === "auto" ? intended.platform : options.platform;
@@ -130,6 +131,15 @@ async function edit(
       "CUT",
       "Selecting clip ranges",
       async () => {
+        if (options.ranges) {
+          clips = manualTimeline(options.ranges, plan.speed);
+          return (
+            clips.length +
+            " source ranges from your timeline, retimed at " +
+            plan.speed +
+            "×."
+          );
+        }
         clips = await buildTimeline(
           plan.broll ? assets.slice(0, 1) : assets,
           plan,
@@ -150,7 +160,14 @@ async function edit(
       "ADD",
       "Arranging footage",
       async () => {
-        await updateRun(run.id, { timeline: clips });
+        await updateRun(run.id, {
+          timeline: clips.map((c) => ({
+            ...c,
+            end: c.start + c.duration * plan.speed,
+          })),
+        });
+        if (options.ranges)
+          return "Used your chosen clip order and trim points.";
         return (
           (plan.referenceCuts.length
             ? "Rotated silent clips at reference cuts. "
@@ -408,6 +425,15 @@ export async function startEdit(projectId: string, request: Instruction) {
   const rows = await db.asset.findMany({ where: { id: { in: ids } } });
   if (!ids.every((id) => rows.some((a) => a.id === id))) return null;
   const assets = request.sourceIds.map((id) => rows.find((a) => a.id === id)!);
+  if (
+    request.options.ranges?.some(
+      (range) =>
+        !assets.some(
+          (a) => a.id === range.assetId && range.end <= a.duration + 0.001,
+        ),
+    )
+  )
+    return null;
   const reference = rows.find((a) => a.id === request.referenceId);
   const last = workers.get(projectId);
   last?.controller.abort();

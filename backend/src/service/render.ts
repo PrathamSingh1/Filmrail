@@ -3,6 +3,7 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import { extractSpeech, file, input, runTool } from "../lib/media.js";
 import type { Plan } from "./planner.js";
 import { cameraFilter } from "./motion.js";
+import type { Instruction } from "../validation/input.js";
 
 export const grades = {
   cinematic: "eq=contrast=1.13:saturation=0.88,colorbalance=bs=0.06:rh=0.08",
@@ -17,6 +18,19 @@ export type Clip = {
   duration: number;
   offset: number;
 };
+
+export function manualTimeline(
+  ranges: NonNullable<Instruction["options"]["ranges"]>,
+  speed: number,
+) {
+  let offset = 0;
+  return ranges.map(({ assetId, start, end }) => {
+    const duration = (end - start) / speed;
+    const clip = { assetId, start, duration, offset };
+    offset += duration;
+    return clip;
+  });
+}
 
 export async function buildTimeline(
   assets: Asset[],

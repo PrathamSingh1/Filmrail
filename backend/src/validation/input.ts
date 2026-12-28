@@ -6,6 +6,19 @@ export const projectEdit = named
   .partial()
   .extend({ folderId: id.nullable().optional() });
 export const editOptions = z.object({
+  ranges: z
+    .array(
+      z
+        .object({
+          assetId: id,
+          start: z.number().min(0),
+          end: z.number().positive(),
+        })
+        .refine((range) => range.end - range.start >= 0.0499),
+    )
+    .min(1)
+    .max(120)
+    .optional(),
   priority: z.enum(["auto", "global", "style", "off"]).default("auto"),
   platform: z.enum(["auto", "reels", "shorts", "original"]).default("auto"),
   zoom: z.enum(["auto", "in", "out", "impact", "off"]).default("auto"),
