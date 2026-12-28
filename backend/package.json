@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "link-workspace": "tsx src/link-workspace.ts",
     "dev": "tsx watch src/main.ts",
     "build": "prisma generate && tsc",
     "start": "node dist/src/main.js",
@@ -11,7 +12,6 @@
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.8.1",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "cors": "^2.8.6",

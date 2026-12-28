@@ -4,8 +4,8 @@ import { request } from "node:http";
 import test from "node:test";
 import { port } from "../src/config/environment.js";
 
-test("local editor ports can preflight edits and send uploads", async (t) => {
-  // No database requests are needed for preflights or missing-file validation.
+test("local editor ports can preflight edits and reject anonymous uploads", async (t) => {
+  // No database requests are needed for preflights or session validation.
   process.env.DATABASE_URL ??= "postgresql://localhost/unused";
   const { app } = await import("../src/server/app.js");
   const server = app.listen(0, "127.0.0.1");
@@ -41,7 +41,7 @@ test("local editor ports can preflight edits and send uploads", async (t) => {
     for (const frontendPort of [3000, 3001]) {
       const origin = "http://" + host + ":" + frontendPort;
       assert.deepEqual(await send(origin, "OPTIONS"), [204, origin]);
-      assert.deepEqual(await send(origin, "POST"), [400, origin]);
+      assert.deepEqual(await send(origin, "POST"), [401, origin]);
     }
   }
   for (const origin of ["https://unrelated.invalid", "http://localhost:8080"]) {

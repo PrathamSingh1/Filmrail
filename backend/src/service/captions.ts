@@ -1,98 +1,45 @@
-import { pipeline } from "@huggingface/transformers";
-import { readFile, writeFile } from "node:fs/promises";
-import { file, input, runTool } from "../lib/media.js";
+import { readFile } from "node:fs/promises";
+import { file } from "../lib/media.js";
 import type { Clip } from "./render.js";
 import type { Platform } from "./planner.js";
 
 export type Word = { text: string; start: number; end: number };
-const loadWhisper = () =>
-  pipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
-    dtype: "q8",
-  });
-let whisper: ReturnType<typeof loadWhisper> | undefined;
-
-export async function transcribe(
-  id: string,
-  duration: number,
-  signal: AbortSignal,
-): Promise<Word[]> {
-  const cache = file(id, ".words.json");
-  const stored = await readFile(cache, "utf8").catch(() => null);
-  if (stored) return JSON.parse(stored);
-  whisper ??= loadWhisper();
-  const recognize = await whisper.catch((error) => {
-    whisper = undefined;
-    throw error;
-  });
+export function parseSubtitles(source: string) {
   const words: Word[] = [];
-  // Bound memory and allow cancellation between inference windows.
-  for (let offset = 0; offset < duration; offset += 28) {
-    signal.throwIfAborted();
-    const { output } = await runTool(
-      "ffmpeg",
-      [
-        "-ss",
-        String(offset),
-        ...input(file(id)),
-        "-t",
-        "28",
-        "-vn",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
-        "-f",
-        "f32le",
-        "-",
-      ],
-      signal,
+  const seconds = (time: string) =>
+    time
+      .replace(",", ".")
+      .split(":")
+      .reduce((total, s) => total * 60 + Number(s), 0);
+  for (const cue of source.replaceAll("\r", "").split(/\n\s*\n/)) {
+    const match = cue.match(
+      /^((?:\d{2}:)?\d{2}:\d{2}[,.]\d{3})\s+-->\s+((?:\d{2}:)?\d{2}:\d{2}[,.]\d{3})[^\n]*\n([\s\S]+)/m,
     );
-    if (!output.length) continue;
-    const audio = new Float32Array(
-      output.buffer,
-      output.byteOffset,
-      output.length / 4,
+    if (!match) continue;
+    const start = seconds(match[1]),
+      end = seconds(match[2]);
+    if (end <= start || end > 3601) continue;
+    const tokens = match[3]
+      .replace(/<[^>]*>/g, "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    const width = (end - start) / tokens.length;
+    tokens.forEach((text, i) =>
+      words.push({
+        text,
+        start: start + i * width,
+        end: start + (i + 1) * width,
+      }),
     );
-    if (!audio.some((value) => Math.abs(value) > 0.01)) continue;
-    const result = await recognize(audio, { return_timestamps: "word" });
-    const chunks = (Array.isArray(result) ? result[0] : result).chunks ?? [];
-    for (const { text, timestamp } of chunks) {
-      const parts = text.trim().split(/\s+/).filter(Boolean);
-      const start = timestamp[0] ?? 0;
-      const end = timestamp[1] ?? start + 0.4;
-      const step = Math.max(0.04, end - start) / parts.length;
-      parts.forEach((part, i) =>
-        words.push({
-          text: part,
-          start: offset + start + i * step,
-          end: Math.min(duration, offset + start + (i + 1) * step),
-        }),
-      );
-    }
   }
-  signal.throwIfAborted();
-  // Whisper sometimes assigns only its final frame to a word after a long token.
-  // Share that interval so a silence cut doesn't discard the spoken ending.
-  for (let i = 1; i < words.length; i++) {
-    const prev = words[i - 1],
-      word = words[i];
-    if (
-      word.end - word.start < 0.09 &&
-      prev.end - prev.start > 0.5 &&
-      Math.abs(prev.end - word.start) < 0.02
-    ) {
-      const split =
-        prev.start +
-        (word.end - prev.start) *
-          Math.max(
-            0.32,
-            prev.text.length / (prev.text.length + word.text.length),
-          );
-      prev.end = word.start = split;
-    }
-  }
-  await writeFile(cache, JSON.stringify(words));
-  return words;
+  return words.sort((a, b) => a.start - b.start);
+}
+export async function readWords(id: string): Promise<Word[]> {
+  const stored = await readFile(file(id, ".words.json"), "utf8").catch(
+    () => null,
+  );
+  return stored ? JSON.parse(stored) : [];
 }
 
 export function mapDialogue(
@@ -100,7 +47,7 @@ export function mapDialogue(
   speed: number,
   transcripts: Map<string, Word[]>,
 ) {
-  // A split can bisect a Whisper token. Keep the longer portion once, or
+  // A split can bisect a word. Keep the longer portion once, or
   // merge both when the original pieces are still adjacent in the edit.
   const mapped = new Map<Word, Word>();
   for (const clip of clips) {

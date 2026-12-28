@@ -9,25 +9,26 @@ export const skillSlot = z.enum(["global", "user-style"]);
 export const skillFile = z.object({ content: z.string().max(24000) });
 type Slot = z.infer<typeof skillSlot>;
 type Skills = Record<Slot, string>;
-const pathFor = (slot: Slot) => join("skills", slot, "SKILL.md");
+const pathFor = (slot: Slot, owner: string) =>
+  join("skills", owner, slot, "SKILL.md");
 
-async function readSlot(slot: Slot) {
+async function readSlot(slot: Slot, owner: string) {
   try {
-    return await readFile(pathFor(slot), "utf8");
+    return await readFile(pathFor(slot, owner), "utf8");
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
     throw error;
   }
 }
-export async function readSkills(): Promise<Skills> {
+export async function readSkills(owner: string): Promise<Skills> {
   return {
-    global: await readSlot("global"),
-    "user-style": await readSlot("user-style"),
+    global: await readSlot("global", owner),
+    "user-style": await readSlot("user-style", owner),
   };
 }
-export async function saveSkill(slot: Slot, content: string) {
-  await mkdir(join("skills", slot), { recursive: true });
-  const path = pathFor(slot);
+export async function saveSkill(slot: Slot, content: string, owner: string) {
+  await mkdir(join("skills", owner, slot), { recursive: true });
+  const path = pathFor(slot, owner);
   const temp = path + "." + randomUUID() + ".tmp";
   await writeFile(temp, content, "utf8");
   await rename(temp, path);

@@ -5,7 +5,9 @@ import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
 import { readSkills, resolveSkills } from "./skills.js";
-import { bestMatch, planEdits, predictStyle, type Plan } from "./planner.js";
+import { directEdit } from "./director.js";
+import { inspectAccount, type Provider } from "./accounts.js";
+import { planEdits, type Plan } from "./planner.js";
 import {
   buildTimeline,
   manualTimeline,
@@ -19,12 +21,13 @@ import {
   captionCues,
   captionTrack,
   mapDialogue,
-  transcribe,
+  readWords,
   type Word,
 } from "./captions.js";
 
 async function edit(
   run: Run,
+  account: { id: string; email: string },
   assets: Asset[],
   reference: Asset | undefined,
   signal: AbortSignal,
@@ -32,6 +35,7 @@ async function edit(
   let hasCaptions = false;
   const audio = assets.filter((a) => a.hasAudio);
   let plan: Plan;
+  let cutawayOrder: number[] = [];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
   const options = editOptions.parse(run.options ?? {});
@@ -86,20 +90,30 @@ async function edit(
           select: { prompt: true },
         });
         const prompts = previous.map((p) => p.prompt);
-        const style = await predictStyle(
-          prompts.join(" "),
-          run.model as Instruction["model"],
-        );
-        const intended = planEdits(prompts, style, reference);
+        const intended = planEdits(prompts, "natural", reference);
         const platform =
           options.platform === "auto" ? intended.platform : options.platform;
         const rules = resolveSkills(
-          await readSkills(),
+          await readSkills(account.id),
           platform,
           options.priority,
           run.prompt,
         );
-        plan = planEdits([...rules.lines, ...prompts], style, reference);
+        const directions = [...rules.lines, ...prompts];
+        plan = planEdits(directions, "natural", reference);
+        const model = run.model as Provider;
+        if ((await inspectAccount(model)).email !== account.email)
+          throw Error(
+            "The signed-in account changed. Reconnect before editing.",
+          );
+        cutawayOrder = await directEdit(
+          model,
+          plan,
+          directions,
+          assets.slice(1).map((a) => a.name),
+          signal,
+        );
+        if (options.ranges) plan.broll = false;
         if (look && !audio.length && assets.length > 1 && !plan.broll)
           plan.referenceCuts = look.cuts;
         if (options.platform !== "auto") {
@@ -114,7 +128,7 @@ async function edit(
         return (
           run.model +
           " suggested a " +
-          style +
+          plan.style +
           " look. Applied your instructions at " +
           plan.speed +
           "× speed with " +
@@ -186,26 +200,24 @@ async function edit(
       "Locating spoken words",
       async () => {
         const transcripts = new Map<string, Word[]>();
-        for (const asset of audio.filter((a) =>
+        for (const asset of assets.filter((a) =>
           clips.some((c) => c.assetId === a.id),
         )) {
-          transcripts.set(
-            asset.id,
-            await transcribe(asset.id, asset.duration, signal),
-          );
+          transcripts.set(asset.id, await readWords(asset.id));
         }
         words = mapDialogue(clips, plan.speed, transcripts);
+        if (!words.length && (plan.captions || plan.zoom === "impact"))
+          throw Error(
+            "Import SRT or VTT subtitles for this clip in Media, then retry the edit.",
+          );
         return (
-          words.length +
-          " word timestamps aligned to the edited audio with local Whisper."
+          words.length + " word timings aligned from the local subtitle track."
         );
       },
       () =>
-        !audio.some((a) => clips.some((c) => c.assetId === a.id))
-          ? "No dialogue track."
-          : plan.broll || plan.captions || plan.zoom === "impact"
-            ? undefined
-            : "Word timing not required.",
+        plan.captions || plan.zoom === "impact"
+          ? undefined
+          : "Word timing not required.",
     ],
     [
       "ADD",
@@ -213,7 +225,12 @@ async function edit(
       async () => {
         const last = clips.at(-1)!;
         const duration = last.offset + last.duration;
-        const candidates = assets.slice(1);
+        const candidates = [
+          ...new Set([
+            ...cutawayOrder.map((i) => assets[i]),
+            ...assets.slice(1),
+          ]),
+        ];
         const notes: string[] = [];
         const count = Math.min(
           candidates.length,
@@ -222,22 +239,7 @@ async function edit(
         for (let i = 0; i < count; i++) {
           signal.throwIfAborted();
           const center = (duration * (i + 1)) / (count + 1);
-          const topic =
-            words
-              .filter((w) => Math.abs(w.start - center) < 3)
-              .map((w) => w.text)
-              .join(" ") || run.prompt;
-          const index =
-            candidates.length === 1
-              ? 0
-              : await bestMatch(
-                  topic,
-                  candidates.map((a) =>
-                    a.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " "),
-                  ),
-                  run.model as Instruction["model"],
-                );
-          const [asset] = candidates.splice(index, 1);
+          const asset = candidates[i];
           const length = Math.min(
             asset.duration,
             2.2,
@@ -248,7 +250,7 @@ async function edit(
           notes.push(asset.name + " at " + start.toFixed(2) + "s");
         }
         return (
-          "Kept the main soundtrack. Matched attached filenames to nearby words or the prompt. " +
+          "Kept the main soundtrack. Ranked attached filenames against your instructions. " +
           notes.join(", ")
         );
       },
@@ -424,11 +426,17 @@ const workers = new Map<
   { controller: AbortController; done: Promise<void> }
 >();
 
-export async function startEdit(projectId: string, request: Instruction) {
+export async function startEdit(
+  projectId: string,
+  request: Instruction,
+  account: { id: string; email: string },
+) {
   const ids = request.referenceId
     ? [...request.sourceIds, request.referenceId]
     : request.sourceIds;
-  const rows = await db.asset.findMany({ where: { id: { in: ids } } });
+  const rows = await db.asset.findMany({
+    where: { ownerId: account.id, id: { in: ids } },
+  });
   if (!ids.every((id) => rows.some((a) => a.id === id))) return null;
   const assets = request.sourceIds.map((id) => rows.find((a) => a.id === id)!);
   if (
@@ -447,7 +455,7 @@ export async function startEdit(projectId: string, request: Instruction) {
   const started = Promise.resolve(last?.done).then(async () => {
     const [, run] = await db.$transaction([
       db.project.update({
-        where: { id: projectId },
+        where: { id: projectId, ownerId: account.id },
         data: { updatedAt: new Date() },
       }),
       db.run.create({ data: { projectId, ...request } }),
@@ -456,7 +464,7 @@ export async function startEdit(projectId: string, request: Instruction) {
     return run;
   });
   const done = started
-    .then((run) => edit(run, assets, reference, controller.signal))
+    .then((run) => edit(run, account, assets, reference, controller.signal))
     .catch(() => console.error("Worker stopped. Verify database connectivity."))
     .finally(() => {
       if (workers.get(projectId)?.controller === controller)

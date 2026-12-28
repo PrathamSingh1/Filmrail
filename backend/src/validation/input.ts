@@ -1,3 +1,4 @@
+import { provider } from "../service/accounts.js";
 import { z } from "zod";
 
 export const id = z.uuid();
@@ -29,7 +30,7 @@ export const instruction = z.object({
   prompt: z.string().trim().min(1).max(2000),
   sourceIds: z.array(id).min(1).max(12),
   referenceId: id.nullable(),
-  model: z.enum(["MiniLM", "BGE Small"]),
+  model: provider,
   effort: z.enum(["Low", "Medium", "High"]),
 });
 export type Instruction = z.infer<typeof instruction>;

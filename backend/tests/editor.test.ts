@@ -45,7 +45,7 @@ test("invalid references are rejected before reaching media tools", () => {
       sourceIds: ["../../env"],
       prompt: "edit",
       referenceId: null,
-      model: "MiniLM",
+      model: "Codex",
       effort: "Low",
     }).success,
     false,

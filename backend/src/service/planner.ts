@@ -1,59 +1,10 @@
-import { env, pipeline } from "@huggingface/transformers";
-import type { Instruction } from "../validation/input.js";
 import type { Zoom } from "./motion.js";
-
-env.cacheDir = ".cache/models";
-
-const styles = {
-  cinematic: "dramatic cinematic film trailer moody movie rich colors",
-  warm: "warm sunny golden sunset orange nostalgic vintage tones",
-  cool: "cold cool blue winter icy tones",
-  mono: "black and white monochrome grayscale noir",
-  natural: "simple clean natural neutral colors original footage",
-};
-const looks = Object.keys(styles) as (keyof typeof styles)[];
-const loadEncoder = (name: Instruction["model"]) =>
-  pipeline(
-    "feature-extraction",
-    name === "MiniLM" ? "Xenova/all-MiniLM-L6-v2" : "Xenova/bge-small-en-v1.5",
-    { dtype: "q8" },
-  );
-const encoders = new Map<string, ReturnType<typeof loadEncoder>>();
-
-export async function bestMatch(
-  text: string,
-  labels: string[],
-  model: Instruction["model"],
-) {
-  if (!encoders.has(model)) encoders.set(model, loadEncoder(model));
-  try {
-    const encode = await encoders.get(model)!;
-    const [prompt, ...vectors] = (
-      await encode([text, ...labels], {
-        pooling: "mean",
-        normalize: true,
-      })
-    ).tolist() as number[][];
-    const scores = vectors.map((vector) =>
-      vector.reduce((sum, x, i) => sum + x * prompt[i], 0),
-    );
-    return scores.indexOf(Math.max(...scores));
-  } catch {
-    encoders.delete(model);
-    throw new Error(
-      "Local language model unavailable. Check the model download and retry.",
-    );
-  }
-}
-
-export async function predictStyle(text: string, model: Instruction["model"]) {
-  return looks[await bestMatch(text, Object.values(styles), model)];
-}
+type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
 export type Platform = "original" | "reels" | "shorts";
 
 export function planEdits(
   prompts: string[],
-  inferred: keyof typeof styles,
+  inferred: Style,
   reference?: { width: number; height: number; duration: number },
 ) {
   let style = inferred;

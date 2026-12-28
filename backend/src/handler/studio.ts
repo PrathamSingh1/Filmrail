@@ -25,7 +25,9 @@ export const importVideo: RequestHandler = async (req, res) => {
     const name = Buffer.from(req.file.originalname, "latin1")
       .toString("utf8")
       .slice(0, 200);
-    const asset = await db.asset.create({ data: { id: key, name, ...info } });
+    const asset = await db.asset.create({
+      data: { id: key, name, ...info, ownerId: res.locals.account.id },
+    });
     res.status(201).json(asset);
   } catch {
     await Promise.all(
@@ -33,12 +35,10 @@ export const importVideo: RequestHandler = async (req, res) => {
         rm(path, { force: true }),
       ),
     );
-    res
-      .status(422)
-      .json({
-        error:
-          "Could not import this file. Use a valid MP4, MOV or WebM under one hour.",
-      });
+    res.status(422).json({
+      error:
+        "Could not import this file. Use a valid MP4, MOV or WebM under one hour.",
+    });
   }
 };
 
@@ -54,11 +54,16 @@ export const streamProject: RequestHandler = async (req, res) => {
   const ping = setInterval(() => {
     if (ready) res.write(": ping\n\n");
   }, 15000);
+  const signal = res.locals.account.controller.signal;
+  const stop = () => res.end();
+  signal.addEventListener("abort", stop, { once: true });
   res.on("close", () => {
+    signal.removeEventListener("abort", stop);
     streams.off(projectId, listen);
     clearInterval(ping);
   });
   const history = await readHistory(projectId);
+  if (signal.aborted || res.destroyed) return;
   res.set({
     "Content-Type": "text/event-stream",
     "Cache-Control": "no-cache, no-transform",
