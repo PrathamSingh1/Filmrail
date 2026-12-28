@@ -5,7 +5,7 @@ import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
 import { readSkills, resolveSkills } from "./skills.js";
-import { planEdits, predictStyle, type Plan } from "./planner.js";
+import { bestMatch, planEdits, predictStyle, type Plan } from "./planner.js";
 import { buildTimeline, renderVideo, type Clip } from "./render.js";
 import { impactTimes } from "./motion.js";
 import { matchColor, sampleLook } from "./reference.js";
@@ -28,6 +28,7 @@ async function edit(
   let plan: Plan;
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
+  let words: Word[] = [];
   return performSteps(run, signal, [
     [
       "LOOK",
@@ -93,7 +94,7 @@ async function edit(
           run.prompt,
         );
         plan = planEdits([...rules.lines, ...prompts], style, reference);
-        if (look && !audio.length && assets.length > 1)
+        if (look && !audio.length && assets.length > 1 && !plan.broll)
           plan.referenceCuts = look.cuts;
         if (options.platform !== "auto") {
           plan.platform = options.platform;
@@ -124,7 +125,11 @@ async function edit(
       "CUT",
       "Selecting clip ranges",
       async () => {
-        clips = await buildTimeline(assets, plan, signal);
+        clips = await buildTimeline(
+          plan.broll ? assets.slice(0, 1) : assets,
+          plan,
+          signal,
+        );
         return (
           clips.length +
           " ranges · " +
@@ -153,6 +158,84 @@ async function edit(
       },
     ],
     [
+      "LOOK",
+      "Locating spoken words",
+      async () => {
+        const transcripts = new Map<string, Word[]>();
+        for (const asset of audio.filter((a) =>
+          clips.some((c) => c.assetId === a.id),
+        )) {
+          transcripts.set(
+            asset.id,
+            await transcribe(asset.id, asset.duration, signal),
+          );
+        }
+        words = mapDialogue(clips, plan.speed, transcripts);
+        return (
+          words.length +
+          " word timestamps aligned to the edited audio with local Whisper."
+        );
+      },
+      () =>
+        !audio.some((a) => clips.some((c) => c.assetId === a.id))
+          ? "No dialogue track."
+          : plan.broll || plan.captions || plan.zoom === "impact"
+            ? undefined
+            : "Word timing not required.",
+    ],
+    [
+      "ADD",
+      "Matching local B-roll",
+      async () => {
+        const last = clips.at(-1)!;
+        const duration = last.offset + last.duration;
+        const candidates = assets.slice(1);
+        const notes: string[] = [];
+        const count = Math.min(
+          candidates.length,
+          Math.max(1, Math.floor(duration / 6)),
+        );
+        for (let i = 0; i < count; i++) {
+          signal.throwIfAborted();
+          const center = (duration * (i + 1)) / (count + 1);
+          const topic =
+            words
+              .filter((w) => Math.abs(w.start - center) < 3)
+              .map((w) => w.text)
+              .join(" ") || run.prompt;
+          const index =
+            candidates.length === 1
+              ? 0
+              : await bestMatch(
+                  topic,
+                  candidates.map((a) =>
+                    a.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " "),
+                  ),
+                  run.model as Instruction["model"],
+                );
+          const [asset] = candidates.splice(index, 1);
+          const length = Math.min(
+            asset.duration,
+            2.2,
+            (duration / (count + 1)) * 0.65,
+          );
+          const start = center - length / 2;
+          plan.inserts.push({ id: asset.id, start, duration: length });
+          notes.push(asset.name + " at " + start.toFixed(2) + "s");
+        }
+        return (
+          "First clip supplies continuous audio. Matched attached filenames to nearby words or the prompt. " +
+          notes.join(", ")
+        );
+      },
+      () =>
+        !plan.broll
+          ? "No cutaways requested."
+          : assets.length < 2
+            ? "Attach extra clips for B-roll."
+            : undefined,
+    ],
+    [
       "AUDIO",
       "Preparing dialogue",
       async () =>
@@ -161,7 +244,10 @@ async function edit(
           : plan.clean
             ? "Enabled noise reduction, high-pass filtering and level balancing."
             : "Preserved source sound and synchronized it to the cut.",
-      () => (audio.length ? undefined : "No audio track in your footage."),
+      () =>
+        audio.some((a) => clips.some((c) => c.assetId === a.id))
+          ? undefined
+          : "No audio track in your footage.",
     ],
     [
       "COLOR",
@@ -195,16 +281,6 @@ async function edit(
               " with eased motion, preserving playback speed.",
           );
         if (plan.captions || plan.zoom === "impact") {
-          const transcripts = new Map<string, Word[]>();
-          for (const asset of audio.filter((a) =>
-            clips.some((c) => c.assetId === a.id),
-          )) {
-            transcripts.set(
-              asset.id,
-              await transcribe(asset.id, asset.duration, signal),
-            );
-          }
-          const words = mapDialogue(clips, plan.speed, transcripts);
           if (plan.zoom === "impact") {
             plan.hits = impactTimes(words, plan.impactPhrase);
             notes.push(

@@ -131,6 +131,44 @@ export async function renderVideo(
   filters.push(
     inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
   );
+  let picture = "[cut]";
+  for (const [index, insert] of plan.inserts.entries()) {
+    if (insert.start >= length) break;
+    args.push("-t", String(insert.duration), ...input(file(insert.id)));
+    const label = "insert" + index;
+    filters.push(
+      "[" +
+        (inputs.length + index) +
+        ":v]scale=" +
+        width +
+        ":" +
+        height +
+        ":force_original_aspect_ratio=increase,crop=" +
+        width +
+        ":" +
+        height +
+        ",setsar=1,fps=24," +
+        (plan.gradeFilter || grades[plan.style]) +
+        ",setpts=PTS-STARTPTS+" +
+        insert.start +
+        "/TB[" +
+        label +
+        "]",
+    );
+    const next = "[layer" + index + "]";
+    filters.push(
+      picture +
+        "[" +
+        label +
+        "]overlay=eof_action=pass:repeatlast=0:enable='between(t," +
+        insert.start +
+        "," +
+        (insert.start + insert.duration) +
+        ")'" +
+        next,
+    );
+    picture = next;
+  }
   const last = clips.at(-1)!;
   const effects = [
     cameraFilter(plan.zoom, last.offset + last.duration, plan.hits),
@@ -149,7 +187,7 @@ export async function renderVideo(
       "fade=in:d=0.35",
       "fade=out:st=" + Math.max(0, length - 0.35) + ":d=0.35",
     );
-  filters.push("[cut]" + effects.join(",") + "[video]");
+  filters.push(picture + effects.join(",") + "[video]");
   const path = file(run.id, preview ? ".draft.mp4" : ".mp4");
   let pending = "";
   await runTool(

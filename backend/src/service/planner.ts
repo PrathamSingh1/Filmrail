@@ -20,12 +20,16 @@ const loadEncoder = (name: Instruction["model"]) =>
   );
 const encoders = new Map<string, ReturnType<typeof loadEncoder>>();
 
-export async function predictStyle(text: string, model: Instruction["model"]) {
+export async function bestMatch(
+  text: string,
+  labels: string[],
+  model: Instruction["model"],
+) {
   if (!encoders.has(model)) encoders.set(model, loadEncoder(model));
   try {
     const encode = await encoders.get(model)!;
     const [prompt, ...vectors] = (
-      await encode([text, ...Object.values(styles)], {
+      await encode([text, ...labels], {
         pooling: "mean",
         normalize: true,
       })
@@ -33,7 +37,7 @@ export async function predictStyle(text: string, model: Instruction["model"]) {
     const scores = vectors.map((vector) =>
       vector.reduce((sum, x, i) => sum + x * prompt[i], 0),
     );
-    return looks[scores.indexOf(Math.max(...scores))];
+    return scores.indexOf(Math.max(...scores));
   } catch {
     encoders.delete(model);
     throw new Error(
@@ -42,6 +46,9 @@ export async function predictStyle(text: string, model: Instruction["model"]) {
   }
 }
 
+export async function predictStyle(text: string, model: Instruction["model"]) {
+  return looks[await bestMatch(text, Object.values(styles), model)];
+}
 export type Platform = "original" | "reels" | "shorts";
 
 export function planEdits(
@@ -65,8 +72,13 @@ export function planEdits(
     fade = false,
     reverse = false;
   let title = "";
+  let broll = false;
   for (const prompt of prompts) {
     const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
+    if (/\bb[ -]?roll\b|\bcutaways?\b/.test(text))
+      broll = !/(remove|no|without|disable) (the )?(b[ -]?roll|cutaways?)/.test(
+        text,
+      );
     if (/zoom|push[ -]?in|pull[ -]?out|punch[ -]?in/.test(text)) {
       impactPhrase =
         prompt.match(
@@ -150,6 +162,8 @@ export function planEdits(
   return {
     style,
     matchReference,
+    broll,
+    inserts: [] as { id: string; start: number; duration: number }[],
     gradeFilter: "",
     referenceCuts: [] as number[],
     platform,
