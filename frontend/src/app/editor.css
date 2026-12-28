@@ -430,3 +430,49 @@ progress {
     grid-template-columns: 28px 55px 1fr 14px;
   }
 }
+.scrubber {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.scrubber time {
+  font: 11px var(--mono);
+  color: #c7c7cd;
+  min-width: 8ch;
+}
+.scrubber time:last-child {
+  text-align: right;
+  color: var(--muted);
+}
+.scrubber input {
+  min-width: 0;
+  flex: 1;
+  height: 32px;
+  accent-color: #f4f4f4;
+  margin: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.scrubber button:active:not(:disabled) {
+  transform: none;
+}
+.scrubber svg {
+  width: 14px;
+  height: 14px;
+}
+@media (pointer: coarse) {
+  .scrubber input,
+  .scrubber button {
+    height: 44px;
+  }
+  .scrubber button {
+    width: 38px;
+  }
+}
+@media (max-width: 780px) {
+  .preview:has(.timeline > button[aria-expanded="true"]) {
+    height: min(62dvh, 520px);
+  }
+}

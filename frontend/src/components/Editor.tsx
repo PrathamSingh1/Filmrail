@@ -1,5 +1,7 @@
 import { useState, useRef, useEffect } from "react";
 import { gsap } from "gsap";
+import { Scrubber } from "./Scrubber";
+import { locateEdit, locateSource } from "../lib/playback";
 import { Timeline } from "./Timeline";
 import {
   Check,
@@ -212,6 +214,8 @@ export function Preview({
   busy: boolean;
 }) {
   const player = useRef<HTMLVideoElement>(null);
+  const pendingSeek = useRef<{ time: number; play: boolean } | null>(null);
+  const segment = useRef(-1);
   const [before, setBefore] = useState(false);
   const [source, setSource] = useState(0);
   const [timeline, setTimeline] = useState(false);
@@ -235,6 +239,35 @@ export function Preview({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [working]);
+  function switchView(showSource: boolean) {
+    if (original === showSource) return;
+    const video = player.current;
+    const time = video?.currentTime ?? 0;
+    const clips = run.timeline ?? [];
+    let target = time;
+    if (showSource) {
+      const match = locateSource(clips, time);
+      if (match) {
+        segment.current = match.index;
+        setSource(Math.max(0, run.sourceIds.indexOf(match.assetId)));
+        target = match.time;
+      }
+    } else if (clips.length) {
+      target = locateEdit(clips, run.sourceIds[source], time, segment.current);
+    }
+    pendingSeek.current = { time: target, play: video?.paused === false };
+    setBefore(showSource);
+  }
+  function jumpToCut(time: number) {
+    if (!hasEdit) return;
+    if (original) {
+      pendingSeek.current = { time, play: false };
+      setBefore(false);
+    } else if (player.current) {
+      player.current.pause();
+      player.current.currentTime = time;
+    }
+  }
   const finished = run.events.filter(
     (e) => e.status === "completed" || e.status === "skipped",
   ).length;
@@ -242,13 +275,13 @@ export function Preview({
     <section className="preview">
       <div className="preview-tools">
         <div className="toggle">
-          <button aria-pressed={original} onClick={() => setBefore(true)}>
+          <button aria-pressed={original} onClick={() => switchView(true)}>
             Before
           </button>
           <button
             disabled={!hasEdit}
             aria-pressed={!original}
-            onClick={() => setBefore(false)}
+            onClick={() => switchView(false)}
           >
             {done ? "After" : "Preview"}
           </button>
@@ -270,6 +303,14 @@ export function Preview({
           playsInline
           preload="auto"
           ref={player}
+          onLoadedMetadata={(event) => {
+            const pending = pendingSeek.current;
+            if (!pending) return;
+            pendingSeek.current = null;
+            const video = event.currentTarget;
+            video.currentTime = Math.min(pending.time, video.duration);
+            if (pending.play) void video.play().catch(() => {});
+          }}
           aria-label="Video preview"
         />
         {working && (
@@ -284,7 +325,11 @@ export function Preview({
             <button
               key={id}
               aria-pressed={i === source}
-              onClick={() => setSource(i)}
+              onClick={() => {
+                pendingSeek.current = null;
+                segment.current = -1;
+                setSource(i);
+              }}
             >
               <img alt={"Source " + (i + 1)} src={media(id, "poster")} />
             </button>
@@ -316,7 +361,10 @@ export function Preview({
             <PanelBottom />
             Timeline <ChevronDown />
           </button>
-          {timeline && (
+          <div hidden={!timeline}>
+            {timeline && !original && done && (
+              <Scrubber key={src} player={player} />
+            )}
             <Timeline
               run={run}
               assets={assets}
@@ -325,14 +373,9 @@ export function Preview({
               playhead={() =>
                 original ? NaN : (player.current?.currentTime ?? 0)
               }
-              jump={(offset) => {
-                setBefore(false);
-                requestAnimationFrame(() => {
-                  if (player.current) player.current.currentTime = offset;
-                });
-              }}
+              jump={jumpToCut}
             />
-          )}
+          </div>
         </div>
       )}
     </section>
