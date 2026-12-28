@@ -11,7 +11,14 @@ export type Workspace = {
   folders: Project[];
   assets: Asset[];
 };
+export type EditOptions = {
+  priority: "auto" | "style" | "global" | "off";
+  platform: "auto" | "reels" | "shorts" | "original";
+  zoom: "auto" | "impact" | "in" | "out" | "off";
+  captions: "auto" | "one" | "two" | "off";
+};
 export type Draft = {
+  options: EditOptions;
   sources: Asset[];
   reference?: Asset;
   prompt: string;
@@ -34,6 +41,7 @@ export type EditingEvent = {
   completedAt?: string;
 };
 export type Run = {
+  options?: EditOptions;
   id: string;
   projectId: string;
   prompt: string;
@@ -71,6 +79,12 @@ export const samples: Asset[] = [
   sample: true,
 }));
 export const emptyDraft = (): Draft => ({
+  options: {
+    priority: "auto",
+    platform: "auto",
+    zoom: "auto",
+    captions: "auto",
+  },
   sources: [],
   prompt: "",
   model: "MiniLM",

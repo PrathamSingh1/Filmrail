@@ -15,6 +15,7 @@ import { MotionConfig } from "motion/react";
 import { Composer, FilmStack } from "../components/Composer";
 import { Dialog, Sidebar, type Modal } from "../components/Sidebar";
 import { Conversation, Preview } from "../components/Editor";
+import { EditSettings } from "../components/EditSettings";
 import {
   api,
   emptyDraft,
@@ -104,7 +105,11 @@ export default function Studio() {
   }, [current, tab.saved]);
   useEffect(() => {
     if (!latest || drafts[current]) return;
-    update({ model: latest.model, effort: latest.effort });
+    update({
+      model: latest.model,
+      effort: latest.effort,
+      options: latest.options ?? emptyDraft().options,
+    });
   }, [latest?.id, current]);
 
   function select(id: string) {
@@ -256,6 +261,7 @@ export default function Studio() {
         model: draft.model,
         effort: draft.effort,
         prompt: draft.prompt,
+        options: draft.options,
       });
       setHistories((old) => ({
         ...old,
@@ -266,6 +272,7 @@ export default function Studio() {
         delete next[current];
         next[project.id] = {
           ...emptyDraft(),
+          options: draft.options,
           model: draft.model,
           effort: draft.effort,
         };
@@ -287,6 +294,7 @@ export default function Studio() {
   }
   const composer = (
     <Composer
+      preferences={() => setModal("preferences")}
       key={current}
       draft={draft}
       update={update}
@@ -465,15 +473,24 @@ export default function Studio() {
             )}
           </div>
         </div>
-        {modal && (
-          <Dialog
-            defaults={defaults}
-            value={modal}
+        {modal === "skills" || modal === "preferences" ? (
+          <EditSettings
+            files={modal === "skills"}
+            initial={draft.options}
             close={() => setModal(null)}
-            data={data}
-            open={open}
-            save={save}
+            apply={(options) => update({ options })}
           />
+        ) : (
+          modal && (
+            <Dialog
+              defaults={defaults}
+              value={modal}
+              close={() => setModal(null)}
+              data={data}
+              open={open}
+              save={save}
+            />
+          )
         )}
       </main>
     </MotionConfig>

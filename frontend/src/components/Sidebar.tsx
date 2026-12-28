@@ -6,6 +6,7 @@ import {
   Ellipsis,
   Folder,
   FolderPlus,
+  Files,
   HardDrive,
   Keyboard,
   PanelLeft,
@@ -26,7 +27,15 @@ import {
   type Workspace,
 } from "../lib/studio";
 
-export type Modal = "folder" | "help" | "search" | "settings" | Project | null;
+export type Modal =
+  | "skills"
+  | "preferences"
+  | "folder"
+  | "help"
+  | "search"
+  | "settings"
+  | Project
+  | null;
 export function Logo() {
   return (
     <svg
@@ -106,6 +115,10 @@ export function Sidebar({
         <button onClick={() => modal("search")}>
           <Search />
           Search<kbd>Ctrl K</kbd>
+        </button>
+        <button onClick={() => modal("skills")}>
+          <Files />
+          Editing skills
         </button>
       </nav>
       <div className="side-scroll">

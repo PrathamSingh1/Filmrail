@@ -8,6 +8,7 @@ import {
   Mic,
   Plus,
   SlidersHorizontal,
+  ChartNoAxesColumnIncreasing,
   Sparkles,
   X,
   Scissors,
@@ -19,6 +20,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { poster, samples, type Draft, type Asset } from "../lib/studio";
 
 type Props = {
+  preferences: () => void;
   draft: Draft;
   update: (change: Partial<Draft>) => void;
   compact: boolean;
@@ -120,6 +122,7 @@ export function FilmStack() {
 }
 
 export function Composer({
+  preferences,
   draft,
   update,
   compact,
@@ -179,7 +182,7 @@ export function Composer({
           aria-expanded={key === menu}
           onClick={() => setMenu(menu === key ? null : key)}
         >
-          {key === "model" ? <Sparkles /> : <SlidersHorizontal />}
+          {key === "model" ? <Sparkles /> : <ChartNoAxesColumnIncreasing />}
           {draft[key]}
           <ChevronDown />
         </button>
@@ -277,6 +280,20 @@ export function Composer({
           )}
           {selector("model")}
           {selector("effort")}
+          <button
+            className="preferences"
+            title="Editing preferences · framing, camera, captions and skills"
+            onClick={preferences}
+          >
+            <SlidersHorizontal />
+            <span>
+              {draft.options.platform === "reels"
+                ? "Reels"
+                : draft.options.platform === "shorts"
+                  ? "Shorts"
+                  : "Edit"}
+            </span>
+          </button>
           <div className="spacer" />
           <button
             className="reference"
