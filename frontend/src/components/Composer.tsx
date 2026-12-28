@@ -108,15 +108,13 @@ export function FilmStack() {
   return (
     <div className="filmstack" aria-hidden>
       {[samples[1], samples[0], samples[2]].map((asset, i) => (
-        <motion.div
+        <div
           key={asset.id}
           className={"frame frame" + i}
-          initial={false}
-          animate={{ opacity: 1, y: 0, rotate: [-14, 0, 14][i] }}
-          transition={{ duration: 0.32, ease: [0.2, 0.8, 0.25, 1] }}
+          style={{ rotate: [-14, 0, 14][i] + "deg" }}
         >
           <img src={poster(asset)} alt="" />
-        </motion.div>
+        </div>
       ))}
     </div>
   );
@@ -135,15 +133,21 @@ export function Composer({
   report,
 }: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const container = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState<"model" | "effort" | null>(null);
   useEffect(() => {
-    function close(e: PointerEvent) {
-      if (!container.current?.contains(e.target as Node)) setMenu(null);
+    if (!menu) return;
+    function dismiss(event: Event) {
+      if (!trigger.current?.parentElement?.contains(event.target as Node))
+        setMenu(null);
     }
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, []);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [menu]);
   function attachment(asset: Asset, reference = false) {
     return (
       <div className="attachment" key={(reference ? "ref" : "src") + asset.id}>
@@ -182,7 +186,10 @@ export function Composer({
         <button
           title={key === "model" ? "AI model" : "Render effort"}
           aria-expanded={key === menu}
-          onClick={() => setMenu(menu === key ? null : key)}
+          onClick={(event) => {
+            trigger.current = event.currentTarget;
+            setMenu(menu === key ? null : key);
+          }}
         >
           {key === "model" ? <Sparkles /> : <ChartNoAxesColumnIncreasing />}
           <span>{draft[key]}</span>
@@ -204,7 +211,9 @@ export function Composer({
               {options.map(([label, detail]) => (
                 <button
                   key={label}
+                  aria-pressed={draft[key] === label}
                   onClick={() => {
+                    trigger.current?.focus();
                     update({ [key]: label });
                     setMenu(null);
                   }}
@@ -226,9 +235,11 @@ export function Composer({
     <>
       <div
         className={"composer" + (compact ? " compact" : "")}
-        ref={container}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setMenu(null);
+          if (e.key === "Escape" && menu) {
+            trigger.current?.focus();
+            setMenu(null);
+          }
         }}
       >
         {(!compact || draft.sources.length > 0 || draft.reference) && (

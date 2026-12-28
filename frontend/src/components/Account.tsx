@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, useRef, type ReactNode } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -70,15 +70,18 @@ export function AccountGate({
   const [state, setState] = useState<Status>();
   const [error, setError] = useState("");
   const [pending, setPending] = useState("refresh");
+  const revision = useRef(0);
   async function refresh() {
+    const id = ++revision.current;
     setPending("refresh");
     setError("");
     try {
-      setState(await request<Status>("/account"));
+      const result = await request<Status>("/account");
+      if (id === revision.current) setState(result);
     } catch (err) {
-      setError((err as Error).message);
+      if (id === revision.current) setError((err as Error).message);
     } finally {
-      setPending("");
+      if (id === revision.current) setPending("");
     }
   }
   useEffect(() => {
@@ -101,6 +104,18 @@ export function AccountGate({
         model: account.model,
         email: account.email,
       });
+      revision.current++;
+      try {
+        const key = "filmrail-defaults-" + session.id;
+        const saved = localStorage.getItem(key);
+        if (saved)
+          localStorage.setItem(
+            key,
+            JSON.stringify({ ...JSON.parse(saved), model: session.preferred }),
+          );
+      } catch {
+        /* Storage may be disabled in private windows. */
+      }
       setState({ accounts: state!.accounts, session });
     } catch (err) {
       setError((err as Error).message);

@@ -272,3 +272,23 @@ dialog [role="alert"] {
     transform: none;
   }
 }
+@media (max-width: 380px) {
+  .controls {
+    flex-wrap: wrap;
+  }
+  .selector:nth-of-type(2) .menu {
+    left: -45px;
+  }
+  .account-footer {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+@media (hover: none) {
+  .account-row a,
+  .copy-command,
+  .recheck,
+  .account-footer button {
+    min-height: 44px;
+  }
+}
