@@ -735,31 +735,12 @@ input::placeholder {
   display: block;
   font-weight: 400;
 }
-.toast,
 .dropping,
 .loading {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-}
-.toast {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 24px;
-  z-index: 8;
-  background: #2d2d30;
-  border: 1px solid #48484d;
-  border-radius: 12px;
-  padding: 9px 10px 9px 15px;
-  font-size: 13px;
-  box-shadow: 0 8px 24px #0007;
-  width: max-content;
-  max-width: 94%;
-}
-.toast button:not(.icon) {
-  text-decoration: underline;
 }
 .dropping {
   position: absolute;

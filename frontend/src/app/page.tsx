@@ -9,8 +9,8 @@ import {
   UploadCloud,
   X,
   Ellipsis,
-  AlertCircle,
 } from "lucide-react";
+import { toast } from "sonner";
 import { MotionConfig } from "motion/react";
 import { AccountGate } from "../components/Account";
 import { Composer, FilmStack } from "../components/Composer";
@@ -65,9 +65,11 @@ function Studio({
   const [selection, setSelection] = useState("");
   const [defaults, setDefaults] = useState<Defaults>(initialDefaults);
   const [modal, setModal] = useState<Modal>(null);
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [offline, setOffline] = useState(false);
+  const [reconnect, setReconnect] = useState(0);
+  const report = (message: string) => {
+    toast.error(message, { id: "edit-error", duration: 6000 });
+  };
   const [dragging, setDragging] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -98,11 +100,14 @@ function Studio({
   const refresh = useCallback(async () => {
     try {
       setData(await request<Workspace>("/workspace"));
-      setError("");
-      setOffline(false);
+      toast.dismiss("workspace");
     } catch (err) {
-      setError((err as Error).message);
-      setOffline(true);
+      toast.error("Workspace unavailable", {
+        id: "workspace",
+        duration: Infinity,
+        description: (err as Error).message,
+        action: { label: "Retry", onClick: () => void refresh() },
+      });
     }
   }, []);
   useEffect(() => {
@@ -119,6 +124,9 @@ function Studio({
       } catch {
         localStorage.removeItem(storageKey);
       }
+    return () => {
+      toast.dismiss();
+    };
   }, [refresh]);
 
   useEffect(() => {
@@ -132,11 +140,23 @@ function Studio({
         ...old,
         [current]: receiveUpdate(old[current] ?? [], message),
       }));
-      setOffline(false);
+      toast.dismiss("stream");
     };
-    events.onerror = () => setOffline(true);
-    return () => events.close();
-  }, [current, tab.saved]);
+    events.onerror = () =>
+      toast.error("Live updates disconnected", {
+        id: "stream",
+        description: "Reconnecting to this project…",
+        duration: Infinity,
+        action: {
+          label: "Retry now",
+          onClick: () => setReconnect((n) => n + 1),
+        },
+      });
+    return () => {
+      events.close();
+      toast.dismiss("stream");
+    };
+  }, [current, tab.saved, reconnect]);
   useEffect(() => {
     if (!latest || drafts[current]) return;
     update({
@@ -148,7 +168,7 @@ function Studio({
 
   function select(id: string) {
     setCurrent(id);
-    setError("");
+    toast.dismiss("edit-error");
     setSelection("");
     if (window.innerWidth <= 900) setCollapsed(true);
   }
@@ -217,16 +237,16 @@ function Studio({
         !latest?.sourceIds.includes(asset.id),
     );
     if (busy) return;
-    if (!additions.length) return setError("This clip is already attached.");
+    if (!additions.length) return report("This clip is already attached.");
     if (
       draft.sources.length +
         additions.length +
         (latest?.sourceIds.length || 0) >
       12
     )
-      return setError("An edit supports up to 12 clips.");
+      return report("An edit supports up to 12 clips.");
     update({ sources: [...draft.sources, ...additions] });
-    setError("");
+    toast.dismiss("edit-error");
     if (window.innerWidth <= 900) setCollapsed(true);
   }
   function pick(kind: typeof target.current) {
@@ -236,21 +256,57 @@ function Studio({
   }
   async function upload(files: File[], kind: typeof target.current) {
     if (!files.length || busy) return;
+    const capacity =
+      12 - draft.sources.length - (latest?.sourceIds.length ?? 0);
+    if (kind === "footage" && files.length > capacity)
+      return report(
+        capacity
+          ? "Choose up to " + capacity + " more clips."
+          : "This edit already has 12 clips.",
+      );
+    const tooLarge = files.find((file) => file.size > 1024 ** 3);
+    if (tooLarge) return report(tooLarge.name + " exceeds the 1 GB limit.");
     setBusy(true);
-    setError("");
+    toast.dismiss("edit-error");
+    const uploaded: Asset[] = [];
+    const id = toast.loading("Preparing import…");
     try {
-      const uploaded: Asset[] = [];
-      for (const f of files) {
-        if (f.size > 1024 ** 3) throw Error("Select clips smaller than 1 GB.");
-        const asset = await importAsset(f);
+      for (const file of files) {
+        toast.loading(
+          "Importing " + (uploaded.length + 1) + " of " + files.length,
+          { id, description: file.name },
+        );
+        const asset = await importAsset(file);
         setData((prev) => ({ ...prev, assets: [asset, ...prev.assets] }));
         uploaded.push(asset);
       }
-      if (kind === "reference") update({ reference: uploaded[0] });
-      if (kind === "footage") attach(uploaded);
+      toast.success(
+        kind === "reference"
+          ? "Reference attached"
+          : uploaded.length === 1
+            ? "Clip imported"
+            : uploaded.length + " clips imported",
+        {
+          id,
+          description:
+            uploaded.length === 1 ? uploaded[0].name : "Available in Media",
+          duration: 2600,
+        },
+      );
     } catch (err) {
-      setError((err as Error).message);
+      const count = uploaded.length;
+      toast.error(
+        count ? "Imported " + count + " of " + files.length : "Import failed",
+        {
+          id,
+          description: files[count].name + " · " + (err as Error).message,
+          duration: 9000,
+        },
+      );
     } finally {
+      if (uploaded.length && kind === "reference")
+        update({ reference: uploaded[0] });
+      if (uploaded.length && kind === "footage") attach(uploaded);
       setBusy(false);
     }
   }
@@ -268,11 +324,11 @@ function Studio({
           ? "Apply timeline edits"
           : "Reset to automatic cuts");
     if (!prompt) {
-      setError("Describe the edit you want to make.");
+      report("Describe the edit you want to make.");
       return;
     }
     setBusy(true);
-    setError("");
+    toast.dismiss("edit-error");
     try {
       const sourceIds = [...(latest?.sourceIds ?? [])];
       for (const asset of draft.sources) {
@@ -336,7 +392,7 @@ function Studio({
       }));
       select(project.id);
     } catch (err) {
-      setError((err as Error).message);
+      report((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -353,7 +409,7 @@ function Studio({
       busy={busy}
       pick={(ref) => pick(ref ? "reference" : "footage")}
       submit={() => submit()}
-      report={setError}
+      report={report}
     />
   );
   return (
@@ -506,23 +562,6 @@ function Studio({
               <div className="dropping">
                 <UploadCloud />
                 Drop footage here
-              </div>
-            )}
-            {(offline || error) && (
-              <div role="alert" className="toast">
-                <AlertCircle />
-                {error || "Workspace disconnected."}
-                {offline && <button onClick={refresh}>Retry</button>}
-                <button
-                  className="icon"
-                  onClick={() => {
-                    setError("");
-                    setOffline(false);
-                  }}
-                  title="Dismiss"
-                >
-                  <X />
-                </button>
               </div>
             )}
           </div>
