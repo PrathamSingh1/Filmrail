@@ -273,17 +273,22 @@ export function Dialog({
           <>
             <p>
               Choose footage from Media or drop a video. Clips play in
-              attachment order. A reference sets the frame shape and duration
-              limit.
+              attachment order. A reference guides framing, duration and color.
+              Silent montages also follow its cuts.
             </p>
             <p>
               Try “Make a 12 second vertical cut with a warm grade and a fade”
               or “Remove pauses and add captions.”
             </p>
             <p>
-              Ask for cinematic, natural, cool or monochrome color, slower or
-              faster pacing, clean dialogue or a title in double quotes.
-              Captions use English Whisper.
+              Choose Edit for Reels or Shorts, one or two words per caption, and
+              camera motion. Try “Zoom on impact lines” or quote a spoken
+              phrase. Captions use English Whisper.
+            </p>
+            <p>
+              For B-roll, attach your main video first, then named cutaways. Ask
+              for “B-roll and sound effects” to keep the main audio and add
+              quiet transitions. Use Timeline to trim, split and reorder clips.
             </p>
             <p>
               Send a change during a render to replace that version. Previous

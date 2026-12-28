@@ -26,7 +26,7 @@ npm ci
 npm run dev
 ```
 
-Open [Filmrail](http://127.0.0.1:3000). The API listens on port 4000. Use `npm test` and `npm run build` in each directory to check the code. Use `npm start` after building to serve the compiled version.
+Open [Filmrail](http://127.0.0.1:3000) or [port 3001](http://127.0.0.1:3001) if Next selected its fallback port. The API listens on port 4000. Use `npm test` and `npm run build` in each directory to check the code. Use `npm start` after building to serve the compiled version.
 
 ## Try an edit
 
@@ -34,6 +34,33 @@ Open [Filmrail](http://127.0.0.1:3000). The API listens on port 4000. Use `npm t
 2. Try “Make a 12 second vertical edit with a warm grade and a fade. Add title \"Arrival\".” Low, Medium and High set the longest output edge to 854, 1280 or 1920 pixels.
 3. Expand an action to see its result. The player switches from the original to a short draft and then to the finished MP4. Open Timeline to seek to a segment.
 4. During a render, try “Make it monochrome and remove the title.” Filmrail interrupts the worker, keeps the sources and prior instructions, and renders a new revision. Open a saved project to see previous runs and their outputs.
+
+## Editing controls
+
+- Choose **Edit** beside the effort selector. Pick Instagram Reels or YouTube Shorts for a vertical 9∶16 crop. English Whisper supplies word timestamps. Choose one word or up to two per caption. Both profiles reserve space below the text. Shorts shifts captions left of the action rail. Reels centers them a little higher. These are conservative presets informed by [Reels guidance](https://quelta.ai/tools/safe-zones/instagram-reels/) and [YouTube vertical video guidance](https://support.google.com/google-ads/answer/13547298). Actual overlays vary by app and device.
+- Try “Slow zoom out”, “Zoom on impact lines” or “Zoom on \"the secret\"”. Impact mode uses the transcript, punctuation, pauses and emphasis words. Quoted phrases need a matching transcript. Unmatched phrases leave the camera still. The captions remain stationary.
+- Attach your main clip first and give the remaining clips descriptive filenames. Ask for “B-roll and sound effects”. The editor ranks attached filenames against the prompt or nearby dialogue and overlays short cutaways. Transition sounds are quiet filtered noise sweeps. Mute overrides them.
+- Attach a reference to match framing and duration. Filmrail samples up to a minute of color and scene changes. It uses bounded adjustments to brightness, saturation and warmth unless you explicitly choose a grade. It rotates silent montage sources at detected cuts to avoid cutting through dialogue.
+- Open **Timeline** on the latest completed version. Select a segment to seek, change its source in/out points in seconds, or position the After playhead and split. Reorder or remove segments and choose **Apply cuts** to render another revision. Manual ranges take priority over automatic cuts until reset or new footage is attached.
+
+## Local editing skills
+
+Open **Editing skills** in the sidebar to import or write a Markdown file in each slot. The files live at `backend/skills/global/SKILL.md` and `backend/skills/user-style/SKILL.md`. They are created on save, ignored by Git, and read on each edit. Clearing a slot disables its directions. Use one supported editing instruction per line. Front matter and fenced code are ignored. Files are never executed.
+
+```md
+Natural colors
+Clean dialogue
+
+## Reels
+Two word captions
+Zoom on impact lines
+
+## Shorts
+Single word captions
+Slow zoom out
+```
+
+In Auto, matching platform sections override general directions and user style wins ties. Pin a file to give its rules priority, or skip both. Project instructions override file rules. Explicit controls override prompt choices. Use “From prompt” to hand a setting back to the conversation.
 
 ## How it works
 
@@ -43,7 +70,7 @@ Open [Filmrail](http://127.0.0.1:3000). The API listens on port 4000. Use `npm t
 - Neon stores project names, filenames, prompts, edit settings, clip ranges and event history. `backend/media` stores original files, thumbnails, subtitles, drafts and exports. Back up both locations. The database alone cannot restore a lost media directory.
 - MiniLM and BGE Small classify the requested color treatment locally. Explicit editing commands control duration, framing, speed, clip order, fades, quoted titles, dialogue cleanup, pause removal, muting and English Whisper captions. First use downloads model weights into `backend/.cache/models`. Browser voice input can send speech to the browser provider.
 - This version supports up to 12 source clips, 1 GB and one hour per input, and 120 segments. Prefer H.264 MP4 for browser playback. Rendering uses CPU FFmpeg. A stopped API cannot keep a render running. The project history survives a restart.
-- The editor has no authentication or remote media storage. Keep it on the local machine. Free-form production tasks such as sourcing external B-roll, generating effects, detailed reference style imitation and publishing are outside this version.
+- The editor has no authentication or remote media storage. Keep it on the local machine. The planner uses local embeddings and a bounded set of commands. External stock search, full reference replication and publishing remain outside this version.
 
 ## Sample clips
 
