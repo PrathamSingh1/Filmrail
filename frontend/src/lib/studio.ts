@@ -11,6 +11,7 @@ export type Workspace = {
   folders: Project[];
   assets: Asset[];
 };
+export type SourceRange = { assetId: string; start: number; end: number };
 export type EditOptions = {
   priority: "auto" | "style" | "global" | "off";
   platform: "auto" | "reels" | "shorts" | "original";
@@ -41,7 +42,7 @@ export type EditingEvent = {
   completedAt?: string;
 };
 export type Run = {
-  options?: EditOptions;
+  options?: EditOptions & { ranges?: SourceRange[] };
   id: string;
   projectId: string;
   prompt: string;
@@ -53,7 +54,13 @@ export type Run = {
   completedAt?: string;
   preview: boolean;
   status: "running" | "completed" | "failed" | "superseded";
-  timeline?: { assetId: string; offset: number; duration: number }[];
+  timeline?: {
+    assetId: string;
+    start: number;
+    end?: number;
+    offset: number;
+    duration: number;
+  }[];
   events: EditingEvent[];
 };
 

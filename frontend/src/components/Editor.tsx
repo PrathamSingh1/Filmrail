@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { gsap } from "gsap";
+import { Timeline } from "./Timeline";
 import {
   Check,
   ChevronDown,
@@ -22,6 +23,7 @@ import {
   type Run,
   type Asset,
   type EditingEvent,
+  type SourceRange,
 } from "../lib/studio";
 
 function Wave() {
@@ -200,6 +202,8 @@ export function Conversation({
 }
 
 export function Preview({
+  applyCuts,
+  busy,
   run,
   assets,
   latest,
@@ -209,6 +213,8 @@ export function Preview({
   assets: Asset[];
   latest: boolean;
   reset: () => void;
+  applyCuts: (ranges: SourceRange[] | null) => void;
+  busy: boolean;
 }) {
   const player = useRef<HTMLVideoElement>(null);
   const [before, setBefore] = useState(false);
@@ -316,32 +322,21 @@ export function Preview({
             Timeline <ChevronDown />
           </button>
           {timeline && (
-            <div className="segments">
-              {run.timeline.map((clip, i) => {
-                const asset = assets.find((a) => a.id === clip.assetId);
-                return (
-                  <button
-                    key={i}
-                    style={{
-                      flex: clip.duration,
-                      backgroundImage:
-                        "url(" + media(clip.assetId, "poster") + ")",
-                    }}
-                    title={(asset?.name || "Clip") + " · " + clock(clip.offset)}
-                    disabled={!done}
-                    onClick={() => {
-                      setBefore(false);
-                      requestAnimationFrame(() => {
-                        if (player.current)
-                          player.current.currentTime = clip.offset;
-                      });
-                    }}
-                  >
-                    {clock(clip.duration)}
-                  </button>
-                );
-              })}
-            </div>
+            <Timeline
+              run={run}
+              assets={assets}
+              canEdit={done && latest && !busy}
+              apply={applyCuts}
+              playhead={() =>
+                original ? NaN : (player.current?.currentTime ?? 0)
+              }
+              jump={(offset) => {
+                setBefore(false);
+                requestAnimationFrame(() => {
+                  if (player.current) player.current.currentTime = offset;
+                });
+              }}
+            />
           )}
         </div>
       )}

@@ -301,6 +301,42 @@ progress {
   height: 3px;
   accent-color: white;
 }
+.segments button[aria-pressed="true"] {
+  outline: 1px solid #eee;
+  outline-offset: -2px;
+}
+.cut-controls,
+.cut-info {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+}
+.cut-controls label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-inline: 3px;
+}
+.cut-controls input {
+  font: 12px var(--mono);
+  width: 76px;
+  background: #242427;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  margin-left: 5px;
+}
+.cut-info {
+  justify-content: space-between;
+  font-size: 12px;
+}
+.cut-info small {
+  overflow-wrap: anywhere;
+}
+.cut-info button {
+  text-decoration: underline;
+}
 .timeline {
   border-top: 1px solid var(--line);
   padding-top: 13px;

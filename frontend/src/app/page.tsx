@@ -28,6 +28,7 @@ import {
   type Draft,
   type Project,
   type Run,
+  type SourceRange,
   type Tab,
   type Workspace,
 } from "../lib/studio";
@@ -220,13 +221,20 @@ export default function Studio() {
       setBusy(false);
     }
   }
-  async function submit() {
+  async function submit(cuts?: SourceRange[] | null) {
     if (busy) return;
     if (!latest && !draft.sources.length) {
       pick("footage");
       return;
     }
-    if (!draft.prompt.trim()) {
+    const prompt =
+      draft.prompt.trim() ||
+      (cuts === undefined
+        ? ""
+        : cuts
+          ? "Apply timeline edits"
+          : "Reset to automatic cuts");
+    if (!prompt) {
       setError("Describe the edit you want to make.");
       return;
     }
@@ -260,8 +268,16 @@ export default function Studio() {
         referenceId: draft.reference?.id ?? latest?.referenceId ?? null,
         model: draft.model,
         effort: draft.effort,
-        prompt: draft.prompt,
-        options: draft.options,
+        prompt,
+        options: {
+          ...draft.options,
+          ranges:
+            cuts === undefined
+              ? draft.sources.length
+                ? undefined
+                : latest?.options?.ranges
+              : (cuts ?? undefined),
+        },
       });
       setHistories((old) => ({
         ...old,
@@ -302,7 +318,7 @@ export default function Studio() {
       working={working}
       busy={busy}
       pick={(ref) => pick(ref ? "reference" : "footage")}
-      submit={submit}
+      submit={() => submit()}
       report={setError}
     />
   );
@@ -432,6 +448,8 @@ export default function Studio() {
                   {composer}
                 </div>
                 <Preview
+                  applyCuts={submit}
+                  busy={busy}
                   run={preview}
                   key={preview.id}
                   assets={data.assets}
