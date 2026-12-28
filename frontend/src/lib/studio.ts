@@ -1,0 +1,168 @@
+export const api = "http://127.0.0.1:4000";
+export type Project = { id: string; name: string; folderId?: string | null };
+export type Asset = {
+  id: string;
+  name: string;
+  duration: number;
+  sample?: boolean;
+};
+export type Workspace = {
+  projects: Project[];
+  folders: Project[];
+  assets: Asset[];
+};
+export type Draft = {
+  sources: Asset[];
+  reference?: Asset;
+  prompt: string;
+  model: string;
+  effort: string;
+};
+export type Tab = Project & { saved?: boolean; initial?: Draft };
+export type EditingEvent = {
+  id: string;
+  projectId: string;
+  runId: string;
+  sequence: number;
+  category:
+    "LOOK" | "PLAN" | "CUT" | "ADD" | "AUDIO" | "COLOR" | "MOTION" | "EXPORT";
+  title: string;
+  description?: string;
+  status: "pending" | "running" | "completed" | "failed" | "skipped";
+  progress?: number;
+  startedAt?: string;
+  completedAt?: string;
+};
+export type Run = {
+  id: string;
+  projectId: string;
+  prompt: string;
+  model: string;
+  effort: string;
+  sourceIds: string[];
+  referenceId: string | null;
+  startedAt: string;
+  completedAt?: string;
+  preview: boolean;
+  status: "running" | "completed" | "failed" | "superseded";
+  timeline?: { assetId: string; offset: number; duration: number }[];
+  events: EditingEvent[];
+};
+
+export const samples: Asset[] = [
+  "desert",
+  "lake",
+  "surf",
+  "tokyo",
+  "car",
+  "pacific",
+].map((id, i) => ({
+  id,
+  name:
+    [
+      "Red canyon",
+      "Dolomites",
+      "In the barrel",
+      "Tokyo nights",
+      "Track day",
+      "Pacific",
+    ][i] + ".mp4",
+  duration: i + 6,
+  sample: true,
+}));
+export const emptyDraft = (): Draft => ({
+  sources: [],
+  prompt: "",
+  model: "MiniLM",
+  effort: "Medium",
+});
+export const starters: Tab[] = [
+  [
+    "Alpine escape",
+    1,
+    0,
+    "Make a cinematic travel edit with a warm grade and a fade.",
+  ],
+  ["Tokyo after dark", 3, 4, "Make a cool, fast-paced widescreen edit."],
+  [
+    "Pacific coast",
+    5,
+    2,
+    "Cut a vertical reel with natural colors and a fade.",
+  ],
+].map(([name, a, b, prompt], i) => ({
+  id: "sample" + i,
+  name: String(name),
+  initial: {
+    ...emptyDraft(),
+    sources: [samples[+a], samples[+b]],
+    prompt: String(prompt),
+  },
+}));
+export const media = (id: string, kind: string) =>
+  api + "/media/" + id + "/" + kind;
+export const poster = (asset: Asset) =>
+  asset.sample ? "/samples/" + asset.id + ".jpg" : media(asset.id, "poster");
+export const original = (asset: Asset) =>
+  asset.sample ? "/samples/" + asset.id + ".mp4" : media(asset.id, "original");
+export const clock = (s: number) =>
+  Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+
+export async function request<T>(
+  path: string,
+  body?: object,
+  method = body ? "POST" : "GET",
+): Promise<T> {
+  const form = body instanceof FormData;
+  const response = await fetch(api + path, {
+    method,
+    headers: form ? {} : { "Content-Type": "application/json" },
+    body: form ? body : JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Cannot reach Filmrail. Start the backend on port 4000.");
+  });
+  const data = await response.json();
+  if (!response.ok)
+    throw new Error(data.error || "Request failed. Please try again.");
+  return data;
+}
+
+export async function importAsset(file: File) {
+  const data = new FormData();
+  data.append("video", file);
+  return request<Asset>("/assets", data);
+}
+
+export function latestActions(events: EditingEvent[]) {
+  const actions = new Map<string, EditingEvent>();
+  for (const event of events)
+    if ((actions.get(event.id)?.sequence ?? 0) < event.sequence)
+      actions.set(event.id, event);
+  return [...actions.values()];
+}
+
+export function receiveUpdate(
+  runs: Run[],
+  message: { history?: Run[]; event?: EditingEvent; run?: Run },
+) {
+  if (message.history)
+    return message.history.map((run) => ({
+      ...run,
+      events: latestActions(run.events),
+    }));
+  const { run, event } = message;
+  if (run) {
+    if (!runs.some((r) => r.id === run.id))
+      return [...runs, { ...run, events: [] }];
+    return runs.map((r) =>
+      r.id === run.id ? { ...r, ...run, events: r.events } : r,
+    );
+  }
+  return event
+    ? runs.map((r) =>
+        r.id === event.runId
+          ? { ...r, events: latestActions([...r.events, event]) }
+          : r,
+      )
+    : runs;
+}

@@ -1,0 +1,323 @@
+import { useRef, useState, useEffect } from "react";
+import {
+  ArrowUp,
+  AudioLines,
+  ChevronDown,
+  Film,
+  LoaderCircle,
+  Mic,
+  Plus,
+  SlidersHorizontal,
+  Sparkles,
+  X,
+  Scissors,
+  RectangleVertical,
+  Clapperboard,
+  Check,
+} from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { poster, samples, type Draft, type Asset } from "../lib/studio";
+
+type Props = {
+  draft: Draft;
+  update: (change: Partial<Draft>) => void;
+  compact: boolean;
+  working: boolean;
+  busy: boolean;
+  pick: (reference: boolean) => void;
+  submit: () => void;
+  report: (error: string) => void;
+};
+
+type Speech = {
+  lang: string;
+  start: () => void;
+  stop: () => void;
+  onend: () => void;
+  onerror: () => void;
+  onresult: (e: { results: { transcript: string }[][] }) => void;
+};
+
+function VoiceInput({
+  onText,
+  report,
+}: {
+  onText: (text: string) => void;
+  report: Props["report"];
+}) {
+  const speech = useRef<Speech | null>(null);
+  const [listening, setListening] = useState(false);
+  useEffect(() => () => speech.current?.stop(), []);
+  function toggle() {
+    if (listening) {
+      speech.current?.stop();
+      return;
+    }
+    const w = window as typeof window & {
+      SpeechRecognition?: new () => Speech;
+      webkitSpeechRecognition?: new () => Speech;
+    };
+    const Recognition = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Recognition)
+      return report(
+        "Voice input needs a browser with speech recognition, such as Chrome.",
+      );
+    const recognition = new Recognition();
+    speech.current = recognition;
+    recognition.lang = navigator.language;
+    recognition.onresult = (e) => onText(e.results[0][0].transcript);
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () =>
+      report("Voice input unavailable. Check microphone access and try again.");
+    recognition.start();
+    setListening(true);
+  }
+  return (
+    <button
+      className={"icon mic" + (listening ? " recording" : "")}
+      title={listening ? "Stop listening" : "Voice input"}
+      onClick={toggle}
+    >
+      {listening ? <AudioLines /> : <Mic />}
+    </button>
+  );
+}
+
+const suggestions = [
+  {
+    label: "Remove silences",
+    Icon: Scissors,
+    text: "Remove long pauses, clean up the dialogue and keep the colors natural.",
+  },
+  {
+    label: "Make a short",
+    Icon: RectangleVertical,
+    text: "Create a fast-paced 15 second vertical short with captions.",
+  },
+  {
+    label: "Cinematic edit",
+    Icon: Clapperboard,
+    text: "Create a cinematic widescreen edit with a fade in and out.",
+  },
+];
+
+export function FilmStack() {
+  return (
+    <div className="filmstack" aria-hidden>
+      {[samples[1], samples[0], samples[2]].map((asset, i) => (
+        <motion.div
+          key={asset.id}
+          className={"frame frame" + i}
+          initial={{ opacity: 0, y: 7, rotate: 0 }}
+          animate={{ opacity: 1, y: 0, rotate: [-14, 0, 14][i] }}
+          transition={{ duration: 0.32, ease: [0.2, 0.8, 0.25, 1] }}
+        >
+          <img src={poster(asset)} alt="" />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+export function Composer({
+  draft,
+  update,
+  compact,
+  working,
+  busy,
+  pick,
+  submit,
+  report,
+}: Props) {
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<"model" | "effort" | null>(null);
+  useEffect(() => {
+    function close(e: PointerEvent) {
+      if (!container.current?.contains(e.target as Node)) setMenu(null);
+    }
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, []);
+  function attachment(asset: Asset, reference = false) {
+    return (
+      <div className="attachment" key={(reference ? "ref" : "src") + asset.id}>
+        <img alt="" src={poster(asset)} />
+        <span title={asset.name}>{reference ? "Reference" : asset.name}</span>
+        <button
+          className="icon"
+          title={"Remove " + asset.name}
+          onClick={() =>
+            update(
+              reference
+                ? { reference: undefined }
+                : { sources: draft.sources.filter((a) => a.id !== asset.id) },
+            )
+          }
+        >
+          <X />
+        </button>
+      </div>
+    );
+  }
+  function selector(key: "model" | "effort") {
+    const options =
+      key === "model"
+        ? [
+            ["MiniLM", "Fast local matching"],
+            ["BGE Small", "Detailed local matching"],
+          ]
+        : [
+            ["Low", "854 px"],
+            ["Medium", "1280 px"],
+            ["High", "1920 px"],
+          ];
+    return (
+      <div className="selector">
+        <button
+          title={key === "model" ? "AI model" : "Render effort"}
+          aria-expanded={key === menu}
+          onClick={() => setMenu(menu === key ? null : key)}
+        >
+          {key === "model" ? <Sparkles /> : <SlidersHorizontal />}
+          {draft[key]}
+          <ChevronDown />
+        </button>
+        <AnimatePresence>
+          {key === menu && (
+            <motion.div
+              className="menu"
+              initial={{ opacity: 0, y: 4, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.13 }}
+            >
+              <small>
+                {key === "model" ? "Local AI model" : "Render effort"}
+              </small>
+              {options.map(([label, detail]) => (
+                <button
+                  key={label}
+                  onClick={() => {
+                    update({ [key]: label });
+                    setMenu(null);
+                  }}
+                >
+                  <span>
+                    {label}
+                    <small>{detail}</small>
+                  </span>
+                  {draft[key] === label && <Check />}
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div
+        className={"composer" + (compact ? " compact" : "")}
+        ref={container}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setMenu(null);
+        }}
+      >
+        {(!compact || draft.sources.length > 0 || draft.reference) && (
+          <div className="attachments">
+            {draft.sources.map((asset) => attachment(asset))}
+            {draft.reference && attachment(draft.reference, true)}
+            {!compact && (
+              <button className="add-media" onClick={() => pick(false)}>
+                <Plus />
+                Add footage
+              </button>
+            )}
+            {!compact && !draft.sources.length && !draft.reference && (
+              <span className="drop-hint">or drag and drop</span>
+            )}
+          </div>
+        )}
+        <textarea
+          aria-label="Edit instructions"
+          ref={textarea}
+          maxLength={2000}
+          placeholder={
+            compact
+              ? working
+                ? "Change something while I work…"
+                : "Describe your next change…"
+              : "Describe how you want your video edited…"
+          }
+          value={draft.prompt}
+          onFocus={() => setMenu(null)}
+          onChange={(e) => update({ prompt: e.target.value })}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              if (!busy) submit();
+            }
+          }}
+        />
+        <div className="controls">
+          {compact && (
+            <button
+              className="icon"
+              title="Add footage"
+              onClick={() => pick(false)}
+            >
+              <Plus />
+            </button>
+          )}
+          {selector("model")}
+          {selector("effort")}
+          <div className="spacer" />
+          <button
+            className="reference"
+            title="Attach a reference video to match its framing and duration"
+            onClick={() => pick(true)}
+          >
+            <Film />
+            <span>Reference</span>
+          </button>
+          <VoiceInput
+            report={report}
+            onText={(text) =>
+              update({ prompt: (draft.prompt + " " + text).trim() })
+            }
+          />
+          <button
+            className="send"
+            title={working ? "Redirect edit" : "Submit edit"}
+            disabled={busy}
+            onClick={submit}
+          >
+            {busy ? <LoaderCircle className="spin" /> : <ArrowUp />}
+          </button>
+        </div>
+      </div>
+      {!compact && (
+        <div className="suggestions">
+          {suggestions.map(({ label, Icon, text }) => (
+            <button
+              key={label}
+              onClick={() => {
+                update({ prompt: text });
+                textarea.current?.focus();
+              }}
+            >
+              <Icon />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
