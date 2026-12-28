@@ -1,6 +1,6 @@
 # Filmrail
 
-Filmrail opens directly into a single-user video editing workspace. The Next.js frontend and Express API have independent npm projects. There is no root workspace or Turborepo.
+Filmrail opens a video editing workspace through a signed-in Codex or Claude Code installation on your computer. The Next.js frontend and Express API have independent npm projects. There is no root workspace or Turborepo.
 
 ## Run locally
 
@@ -28,6 +28,15 @@ npm run dev
 
 Open [Filmrail](http://127.0.0.1:3000) or [port 3001](http://127.0.0.1:3001) if Next selected its fallback port. The API listens on port 4000. Use `npm test` and `npm run build` in each directory to check the code. Use `npm start` after building to serve the compiled version.
 
+## Use an existing account
+
+Run the API as the same desktop user who runs the CLI. Install a current [Codex CLI](https://developers.openai.com/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup). Sign in using the official tool in a terminal with `codex login` or `claude auth login`. Select **Check again** in Filmrail and choose your signed-in account. You can skip the terminal step if already signed in.
+
+- Filmrail checks [Codex account/read](https://developers.openai.com/codex/app-server) and [Claude Code auth status](https://code.claude.com/docs/en/cli-reference). It requires a native account with an email and rejects API-key sessions. It never reads CLI credential files. Each tool handles its own sign-in and usage limits.
+- If both tools report the same email, both are available in the composer. Different emails have separate projects, media, settings and skill files. Use the account button at the bottom of the sidebar to change defaults or disconnect. This ends the Filmrail session only. To sign out of a CLI, use that tool directly.
+- This is a **trusted, single-user desktop** design. Anyone with access to the running local service can use the signed-in desktop accounts. Never expose the API through a tunnel, shared computer or public host. A local session expires after 12 hours or when the API restarts.
+- To assign pre-account projects and clips, run `npm run link-workspace -- Codex` or `npm run link-workspace -- Claude` once from `backend` with the intended account signed in. This links all unassigned records and copies existing skill files without overwriting newer ones.
+
 ## Try an edit
 
 1. Pick a starter project, select media thumbnails or drop clips into the composer. A reference video sets the aspect ratio and a duration limit.
@@ -37,15 +46,15 @@ Open [Filmrail](http://127.0.0.1:3000) or [port 3001](http://127.0.0.1:3001) if 
 
 ## Editing controls
 
-- Choose **Edit** beside the effort selector. Pick Instagram Reels or YouTube Shorts for a vertical 9∶16 crop. English Whisper supplies word timestamps. Choose one word or up to two per caption. Both profiles reserve space below the text. Shorts shifts captions left of the action rail. Reels centers them a little higher. These are conservative presets informed by [Reels guidance](https://quelta.ai/tools/safe-zones/instagram-reels/) and [YouTube vertical video guidance](https://support.google.com/google-ads/answer/13547298). Actual overlays vary by app and device.
+- Choose **Edit** beside the effort selector. Pick Instagram Reels or YouTube Shorts for a vertical 9∶16 crop. Use the subtitles button beside **Media** after importing footage. Choose the matching source clip and import a timed SRT or WebVTT file under 120 KB. Word times are estimated evenly within each cue. Captions and impact zooms need a timed track. Choose one word or up to two per caption. Both profiles reserve space below the text. Shorts shifts captions left of the action rail. Reels centers them a little higher. These are conservative presets informed by [Reels guidance](https://quelta.ai/tools/safe-zones/instagram-reels/) and [YouTube vertical video guidance](https://support.google.com/google-ads/answer/13547298). Actual overlays vary by app and device.
 - Try “Slow zoom out”, “Zoom on impact lines” or “Zoom on \"the secret\"”. Impact mode uses the transcript, punctuation, pauses and emphasis words. Quoted phrases need a matching transcript. Unmatched phrases leave the camera still. The captions remain stationary.
-- Attach your main clip first and give the remaining clips descriptive filenames. Ask for “B-roll and sound effects”. The editor ranks attached filenames against the prompt or nearby dialogue and overlays short cutaways. Transition sounds are quiet filtered noise sweeps. Mute overrides them.
+- Attach your main clip first and give the remaining clips descriptive filenames. Ask for “B-roll and sound effects”. The editor ranks attached filenames against your edit directions and overlays short cutaways. Transition sounds are quiet filtered noise sweeps. Mute overrides them.
 - Attach a reference to match framing and duration. Filmrail samples up to a minute of color and scene changes. It uses bounded adjustments to brightness, saturation and warmth unless you explicitly choose a grade. It rotates silent montage sources at detected cuts to avoid cutting through dialogue.
 - Open **Timeline** on the latest completed version. Select a segment to seek, change its source in/out points in seconds, or position the After playhead and split. Reorder or remove segments and choose **Apply cuts** to render another revision. Manual ranges take priority over automatic cuts until reset or new footage is attached.
 
 ## Local editing skills
 
-Open **Editing skills** in the sidebar to import or write a Markdown file in each slot. The files live at `backend/skills/global/SKILL.md` and `backend/skills/user-style/SKILL.md`. They are created on save, ignored by Git, and read on each edit. Clearing a slot disables its directions. Use one supported editing instruction per line. Front matter and fenced code are ignored. Files are never executed.
+Open **Editing skills** in the sidebar to import or write a Markdown file in each slot. The files live at `backend/skills/<account-id>/global/SKILL.md` and `backend/skills/<account-id>/user-style/SKILL.md`. They are created on save, ignored by Git, and read on each edit. Clearing a slot disables its directions. Use one supported editing instruction per line. Front matter and fenced code are ignored. Files are never executed.
 
 ```md
 Natural colors
@@ -65,12 +74,12 @@ In Auto, matching platform sections override general directions and user style w
 ## How it works
 
 - `frontend/src/app` owns the workspace and responsive layout. `components` holds the composer, conversation, player and sidebar. `lib/studio.ts` merges history and live updates by run, action and sequence.
-- `backend/src/router`, `validation`, `handler` and `middleware` handle requests and streaming. `service` plans the edit, transcribes speech and renders the cut. `repository/history.ts` persists events before sending them to clients. `config`, `lib` and `server` wire up Prisma, FFmpeg and Express.
+- `backend/src/router`, `validation`, `handler` and `middleware` handle requests and streaming. `service` plans the edit, aligns subtitle cues and renders the cut. `repository/history.ts` persists events before sending them to clients. `config`, `lib` and `server` wire up Prisma, FFmpeg and Express.
 - A POST to `/projects/:id/runs` starts a revision. The SSE endpoint `/projects/:id/events` sends a history snapshot, buffers changes during replay, then streams new events. Each action keeps a stable ID as its sequence increases. Pending work, skips, failures and encoder progress all come from the worker.
-- Neon stores project names, filenames, prompts, edit settings, clip ranges and event history. `backend/media` stores original files, thumbnails, subtitles, drafts and exports. Back up both locations. The database alone cannot restore a lost media directory.
-- MiniLM and BGE Small classify the requested color treatment locally. Explicit editing commands control duration, framing, speed, clip order, fades, quoted titles, dialogue cleanup, pause removal, muting and English Whisper captions. First use downloads model weights into `backend/.cache/models`. Browser voice input can send speech to the browser provider.
+- Neon stores account emails, project names, filenames, prompts, edit settings, clip ranges and event history. `backend/media` stores original files, thumbnails, subtitles, drafts and exports. Back up both locations. The database alone cannot restore a lost media directory.
+- Sending an edit runs the selected official CLI on this computer. Its hosted model receives instructions, matching skill rules, a draft plan and cutaway filenames. It returns bounded choices for color, speed, audio, motion, captions and B-roll. Filmrail validates them before rendering. No video or audio is sent to the model. Voice dictation uses the browser’s speech service. There is no local model fallback or automatic speech transcription.
 - This version supports up to 12 source clips, 1 GB and one hour per input, and 120 segments. Prefer H.264 MP4 for browser playback. Rendering uses CPU FFmpeg. A stopped API cannot keep a render running. The project history survives a restart.
-- The editor has no authentication or remote media storage. Keep it on the local machine. The planner uses local embeddings and a bounded set of commands. External stock search, full reference replication and publishing remain outside this version.
+- External stock search, full reference replication, remote storage and publishing remain outside this version.
 
 ## Sample clips
 
