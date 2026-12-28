@@ -561,11 +561,12 @@ function Studio({
                 <Preview
                   applyCuts={submit}
                   busy={busy}
+                  versions={runs}
+                  select={setSelection}
                   run={preview}
                   key={preview.id}
                   assets={data.assets}
                   latest={latest === preview}
-                  reset={() => setSelection("")}
                 />
               </div>
             ) : (

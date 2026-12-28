@@ -15,7 +15,9 @@ import {
   Minus,
   PanelBottom,
   ScanLine,
-  Sparkles,
+  History,
+  CircleCheck,
+  ArrowUpRight,
 } from "lucide-react";
 import {
   clock,
@@ -82,7 +84,10 @@ const titles = {
 function Action({ event, run }: { event: EditingEvent; run: Run }) {
   const Icon = icons[event.status];
   return (
-    <details className={"action " + event.status}>
+    <details
+      className={"action " + event.status}
+      open={event.status === "failed" ? true : undefined}
+    >
       <summary>
         <time>
           {event.startedAt
@@ -120,20 +125,41 @@ function Action({ event, run }: { event: EditingEvent; run: Run }) {
 function Turn({
   run,
   latest,
+  version,
   assets,
   select,
 }: {
   run: Run;
+  version: number;
   latest: boolean;
   assets: Asset[];
   select: (id: string) => void;
 }) {
   const [open, setOpen] = useState(latest);
+  const [showSkipped, setShowSkipped] = useState(false);
+  const skipped =
+    run.status === "completed"
+      ? run.events.filter((e) => e.status === "skipped").length
+      : 0;
+  const visible =
+    skipped && !showSkipped
+      ? run.events.filter((e) => e.status !== "skipped")
+      : run.events;
   useEffect(() => {
     setOpen(latest);
   }, [latest]);
   return (
     <article className="turn">
+      <header className="turn-meta">
+        <span>Version {version}</span>
+        <span>{run.model}</span>
+        <time dateTime={run.startedAt}>
+          {new Date(run.startedAt).toLocaleTimeString(undefined, {
+            hour: "2-digit",
+            minute: "2-digit",
+          })}
+        </time>
+      </header>
       <div className="message">
         <div className="sources">
           {[...run.sourceIds, run.referenceId].map((id, i) => {
@@ -157,8 +183,12 @@ function Turn({
       >
         {run.status === "running" ? (
           <LoaderCircle className="spin" />
+        ) : run.status === "completed" ? (
+          <CircleCheck className="complete-icon" />
+        ) : run.status === "failed" ? (
+          <CircleAlert className="failure-icon" />
         ) : (
-          <Sparkles />
+          <Minus />
         )}
         <strong>{titles[run.status]}</strong>
         <span>
@@ -170,12 +200,25 @@ function Turn({
       </button>
       {open && (
         <>
-          {run.events.map((e) => (
-            <Action key={e.id} event={e} run={run} />
-          ))}
+          <div className="activity">
+            {visible.map((e) => (
+              <Action key={e.id} event={e} run={run} />
+            ))}
+          </div>
+          {!!skipped && (
+            <button
+              className="skipped-switch"
+              aria-expanded={showSkipped}
+              onClick={() => setShowSkipped(!showSkipped)}
+            >
+              <ChevronDown />
+              {showSkipped ? "Hide" : "Show"} {skipped} skipped{" "}
+              {skipped === 1 ? "action" : "actions"}
+            </button>
+          )}
           {!latest && run.status === "completed" && (
             <button className="soft" onClick={() => select(run.id)}>
-              View this version
+              View this version <ArrowUpRight />
             </button>
           )}
         </>
@@ -200,10 +243,11 @@ export function Conversation({
   }, [last.id]);
   return (
     <div className="conversation" ref={ref}>
-      {runs.map((r) => (
+      {runs.map((r, index) => (
         <Turn
           key={r.id}
           run={r}
+          version={index + 1}
           latest={last === r}
           assets={assets}
           select={select}
@@ -219,12 +263,14 @@ export function Preview({
   run,
   assets,
   latest,
-  reset,
+  versions,
+  select,
 }: {
   run: Run;
   assets: Asset[];
   latest: boolean;
-  reset: () => void;
+  versions: Run[];
+  select: (id: string) => void;
   applyCuts: (ranges: SourceRange[] | null) => void;
   busy: boolean;
 }) {
@@ -301,8 +347,30 @@ export function Preview({
             {done ? "After" : "Preview"}
           </button>
         </div>
-        {!latest && <button onClick={reset}>Latest version</button>}
         <div className="spacer" />
+        {versions.length > 1 && (
+          <label className="version-picker">
+            <History />
+            <select
+              aria-label="Preview version"
+              value={run.id}
+              onChange={(e) =>
+                select(
+                  e.target.value === versions.at(-1)?.id ? "" : e.target.value,
+                )
+              }
+            >
+              {versions.map((item, index) => (
+                <option key={item.id} value={item.id}>
+                  {index === versions.length - 1
+                    ? "Latest"
+                    : "Version " + (index + 1)}
+                </option>
+              ))}
+            </select>
+            <ChevronDown />
+          </label>
+        )}
         {done && (
           <a className="export" href={media(run.id, "download")}>
             <Download />
@@ -313,6 +381,7 @@ export function Preview({
       <div className="screen">
         <video
           key={src}
+          poster={original ? media(run.sourceIds[source], "poster") : undefined}
           src={src}
           controls
           playsInline
@@ -352,7 +421,15 @@ export function Preview({
         </div>
       )}
       <div className="stage">
-        {working ? <ScanLine /> : <Film />}
+        {working ? (
+          <ScanLine />
+        ) : done ? (
+          <CircleCheck className="complete-icon" />
+        ) : run.status === "failed" ? (
+          <CircleAlert className="failure-icon" />
+        ) : (
+          <Film />
+        )}
         <span
           role="status"
           title={working ? active?.title : titles[run.status]}
@@ -360,6 +437,11 @@ export function Preview({
           {working ? active?.title || "Preparing edit…" : titles[run.status]}
         </span>
         <div className="spacer" />
+        {working && run.events.length > 0 && (
+          <small className="action-counter" title="Actions processed">
+            {finished} / {run.events.length}
+          </small>
+        )}
         <Clock3 />
         <time>{clock(elapsed)}</time>
       </div>
@@ -378,6 +460,13 @@ export function Preview({
           >
             <PanelBottom />
             Timeline <ChevronDown />
+            <small>
+              {run.timeline.length}{" "}
+              {run.timeline.length === 1 ? "clip" : "clips"} ·{" "}
+              {clock(
+                run.timeline.reduce((total, clip) => total + clip.duration, 0),
+              )}
+            </small>
           </button>
           <div hidden={!timeline}>
             {timeline && !original && done && (
