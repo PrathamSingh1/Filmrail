@@ -1,0 +1,90 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Folder {
+  id       String    @id @default(uuid())
+  name     String
+  projects Project[]
+}
+
+model Project {
+  id        String   @id @default(uuid())
+  name      String
+  folderId  String?
+  folder    Folder?  @relation(fields: [folderId], references: [id])
+  updatedAt DateTime @updatedAt
+  runs      Run[]
+}
+
+model Asset {
+  id        String   @id
+  name      String
+  width     Int
+  height    Int
+  duration  Float
+  hasAudio  Boolean
+  createdAt DateTime @default(now())
+}
+
+model Run {
+  id          String         @id @default(uuid())
+  projectId   String
+  project     Project        @relation(fields: [projectId], references: [id])
+  prompt      String
+  model       String
+  effort      String
+  sourceIds   String[]
+  referenceId String?
+  status      String         @default("running")
+  startedAt   DateTime       @default(now())
+  completedAt DateTime?
+  preview     Boolean        @default(false)
+  timeline    Json?
+  events      EditingEvent[]
+
+  @@index([projectId, startedAt])
+}
+
+enum Category {
+  LOOK
+  PLAN
+  CUT
+  ADD
+  AUDIO
+  COLOR
+  MOTION
+  EXPORT
+}
+
+enum Status {
+  pending
+  running
+  completed
+  failed
+  skipped
+}
+
+model EditingEvent {
+  id          String
+  projectId   String
+  runId       String
+  run         Run       @relation(fields: [runId], references: [id])
+  sequence    Int
+  category    Category
+  title       String
+  description String?
+  status      Status
+  progress    Int?
+  startedAt   DateTime?
+  completedAt DateTime?
+  recordedAt  DateTime  @default(now())
+
+  @@id([runId, sequence])
+}

@@ -2,3 +2,7 @@ node_modules
 .env
 env
 dist
+media/
+src/generated/
+*.log
+.cache/
