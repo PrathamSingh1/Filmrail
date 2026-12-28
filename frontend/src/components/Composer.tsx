@@ -297,7 +297,7 @@ export function Composer({
           <div className="spacer" />
           <button
             className="reference"
-            title="Attach a reference video to match its framing and duration"
+            title="Match framing, color and duration. Silent montages also follow reference cuts."
             onClick={() => pick(true)}
           >
             <Film />

@@ -50,6 +50,7 @@ export function planEdits(
   reference?: { width: number; height: number; duration: number },
 ) {
   let style = inferred;
+  let matchReference = !!reference;
   let platform: Platform = "original";
   let captionWords: 1 | 2 = 2;
   let zoom: Zoom = "off",
@@ -98,6 +99,14 @@ export function planEdits(
     if (/\b(single|one|1)[ -]word\b/.test(text)) captionWords = 1;
     if (/\b(two|2)[ -]words?\b/.test(text)) captionWords = 2;
     if (/cinema|dramatic|movie|trailer/.test(text)) style = "cinematic";
+    if (
+      /cinema|dramatic|movie|trailer|warm|golden|vintage|cool|cold|icy|black\s*(and|&|\+)\s*white|noir|monochrome|gr[ae]yscale|original colou?r|natural|no grade|neutral/.test(
+        text,
+      )
+    )
+      matchReference = false;
+    if (reference && /match (the )?reference (grade|colou?r)/.test(text))
+      matchReference = true;
     if (/warm|golden|vintage/.test(text)) style = "warm";
     if (/cool|cold|icy/.test(text)) style = "cool";
     if (/black\s*(and|&|\+)\s*white|noir|monochrome|gr[ae]yscale/.test(text))
@@ -140,6 +149,9 @@ export function planEdits(
   }
   return {
     style,
+    matchReference,
+    gradeFilter: "",
+    referenceCuts: [] as number[],
     platform,
     captionWords,
     zoom,

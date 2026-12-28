@@ -8,6 +8,7 @@ import { readSkills, resolveSkills } from "./skills.js";
 import { planEdits, predictStyle, type Plan } from "./planner.js";
 import { buildTimeline, renderVideo, type Clip } from "./render.js";
 import { impactTimes } from "./motion.js";
+import { matchColor, sampleLook } from "./reference.js";
 import {
   captionCues,
   captionTrack,
@@ -25,6 +26,7 @@ async function edit(
   let hasCaptions = false;
   const audio = assets.filter((a) => a.hasAudio);
   let plan: Plan;
+  let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
   return performSteps(run, signal, [
     [
@@ -51,15 +53,17 @@ async function edit(
       "LOOK",
       "Reading reference video",
       async () => {
-        await access(file(reference!.id));
+        look = await sampleLook(reference!.id, signal);
         return (
-          "Using " +
+          "Found " +
+          look.cuts.length +
+          " scene transitions in the opening minute. Reference frame " +
           reference!.width +
           "×" +
           reference!.height +
-          " framing and up to " +
+          " · duration " +
           reference!.duration.toFixed(1) +
-          "s to match the reference."
+          "s."
         );
       },
       () => (reference ? undefined : "No reference attached."),
@@ -89,6 +93,8 @@ async function edit(
           run.prompt,
         );
         plan = planEdits([...rules.lines, ...prompts], style, reference);
+        if (look && !audio.length && assets.length > 1)
+          plan.referenceCuts = look.cuts;
         if (options.platform !== "auto") {
           plan.platform = options.platform;
           plan.aspect = options.platform === "original" ? 0 : 9 / 16;
@@ -136,7 +142,11 @@ async function edit(
       async () => {
         await updateRun(run.id, { timeline: clips });
         return (
-          (plan.reverse ? "Reversed clip order. " : "Kept attachment order. ") +
+          (plan.referenceCuts.length
+            ? "Rotated silent clips at reference cuts. "
+            : plan.reverse
+              ? "Reversed clip order. "
+              : "Kept attachment order. ") +
           clips.length +
           " segments on the timeline."
         );
@@ -156,10 +166,20 @@ async function edit(
     [
       "COLOR",
       "Setting the grade",
-      async () =>
-        "Selected the " +
-        plan.style +
-        " color profile based on the edit instructions.",
+      async () => {
+        if (look && plan.matchReference) {
+          plan.gradeFilter = matchColor(
+            await sampleLook(assets[0].id, signal),
+            look,
+          );
+          return "Matched brightness, saturation and warmth to the reference, with limits to preserve detail.";
+        }
+        return (
+          "Selected the " +
+          plan.style +
+          " color profile based on the edit instructions."
+        );
+      },
     ],
     [
       "MOTION",

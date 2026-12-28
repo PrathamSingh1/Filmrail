@@ -25,7 +25,32 @@ export async function buildTimeline(
 ) {
   const clips: Clip[] = [];
   let offset = 0;
-  for (const asset of plan.reverse ? [...assets].reverse() : assets) {
+  const ordered = plan.reverse ? [...assets].reverse() : assets;
+  if (plan.referenceCuts.length) {
+    const shots = ordered.map((asset) => ({ asset, start: 0 }));
+    while (shots.length && offset < plan.limit && clips.length < 120) {
+      const shot = shots.shift()!;
+      const end =
+        plan.referenceCuts.find((time) => time > offset + 0.05) ?? plan.limit;
+      const duration = Math.min(
+        (shot.asset.duration - shot.start) / plan.speed,
+        plan.limit - offset,
+        end - offset,
+      );
+      if (duration < 0.05) continue;
+      clips.push({
+        assetId: shot.asset.id,
+        start: shot.start,
+        duration,
+        offset,
+      });
+      offset += duration;
+      shot.start += duration * plan.speed;
+      if (shot.asset.duration - shot.start > 0.05) shots.push(shot);
+    }
+    if (clips.length) return clips;
+  }
+  for (const asset of ordered) {
     const spans =
       plan.removePauses && asset.hasAudio
         ? await extractSpeech(file(asset.id), asset.duration, signal)
@@ -86,7 +111,7 @@ export async function renderVideo(
       "crop=" + width + ":" + height,
       "setsar=1",
       "format=yuv420p",
-      grades[plan.style],
+      plan.gradeFilter || grades[plan.style],
     ];
     video.push("setpts=(PTS-STARTPTS)/" + plan.speed, "fps=24");
     filters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
