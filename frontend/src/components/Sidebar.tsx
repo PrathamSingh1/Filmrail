@@ -7,7 +7,10 @@ import {
   Ellipsis,
   Folder,
   FolderPlus,
-  Files,
+  Blocks,
+  Grid2X2,
+  List,
+  SquarePen,
   Captions,
   LogOut,
   Keyboard,
@@ -57,6 +60,7 @@ export function Logo() {
 
 type Props = {
   attached: string[];
+  tabs: Tab[];
   session: Session;
   subtitles: () => void;
   data: Workspace;
@@ -70,6 +74,7 @@ type Props = {
 };
 export function Sidebar({
   attached,
+  tabs,
   session,
   subtitles,
   data,
@@ -82,6 +87,8 @@ export function Sidebar({
   modal,
 }: Props) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [grid, setGrid] = useState(false);
+  const [showSamples, setShowSamples] = useState(false);
   const [library, setLibrary] = useState(true);
   const [projects, setProjects] = useState(true);
   function item(project: Tab) {
@@ -95,7 +102,7 @@ export function Sidebar({
           {photo ? <img src={poster(photo)} alt="" /> : <Clapperboard />}
           <span>{project.name}</span>
         </button>
-        {!photo && (
+        {project.saved && (
           <button
             className="icon more"
             onClick={() => modal(project)}
@@ -120,7 +127,7 @@ export function Sidebar({
       </div>
       <nav>
         <button onClick={create}>
-          <Plus />
+          <SquarePen />
           New project<kbd>Alt N</kbd>
         </button>
         <button onClick={() => modal("search")}>
@@ -128,7 +135,7 @@ export function Sidebar({
           Search<kbd>Ctrl K</kbd>
         </button>
         <button onClick={() => modal("skills")}>
-          <Files />
+          <Blocks />
           Editing skills
         </button>
       </nav>
@@ -151,6 +158,7 @@ export function Sidebar({
         </div>
         {projects && (
           <div className="project-list">
+            {tabs.filter((t) => !t.saved && !t.initial).map(item)}
             {data.folders.map((f) => {
               const closed = collapsed.includes(f.id);
               const children = saved.filter((p) => p.folderId === f.id);
@@ -184,7 +192,19 @@ export function Sidebar({
               );
             })}
             {saved.filter((p) => !p.folderId).map(item)}
-            {starters.map(item)}
+            <button
+              className={
+                "folder" +
+                (starters.some((p) => p.id === current) ? " selected" : "")
+              }
+              aria-expanded={showSamples}
+              onClick={() => setShowSamples(!showSamples)}
+            >
+              <Folder />
+              <span>Sample projects</span>
+              <ChevronRight />
+            </button>
+            {showSamples && <div className="nested">{starters.map(item)}</div>}
           </div>
         )}
         <div className="section-name media-heading">
@@ -193,6 +213,15 @@ export function Sidebar({
             Media
           </button>
           <div className="spacer" />
+          <button
+            className="icon"
+            title={grid ? "List view" : "Grid view"}
+            aria-label="Show media as grid"
+            aria-pressed={grid}
+            onClick={() => setGrid(!grid)}
+          >
+            {grid ? <List /> : <Grid2X2 />}
+          </button>
           {!!data.assets.length && (
             <button
               className="icon"
@@ -207,7 +236,7 @@ export function Sidebar({
           </button>
         </div>
         {library && (
-          <div className="media-grid">
+          <div className={grid ? "media-grid" : "media-list"}>
             {[...data.assets, ...samples].map((asset) => (
               <button
                 key={asset.id}
@@ -230,12 +259,13 @@ export function Sidebar({
                 }}
               >
                 <img src={poster(asset)} alt={asset.name} draggable={false} />
+                {!grid && <span>{asset.name}</span>}
                 <time>{clock(asset.duration)}</time>
                 {attached.includes(asset.id) ? (
                   <Check className="media-check" />
-                ) : (
+                ) : grid ? (
                   <Plus />
-                )}
+                ) : null}
               </button>
             ))}
           </div>

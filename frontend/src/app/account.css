@@ -269,9 +269,7 @@ dialog [role="alert"] {
   color: var(--muted);
   font-weight: 400;
 }
-.workspace {
-  width: 100%;
-}
+
 .workspace .drive {
   flex: none;
   font-size: 14px;

@@ -1,6 +1,8 @@
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowUp,
+  ArrowUpRight,
+  Paperclip,
   AudioLines,
   ChevronDown,
   Film,
@@ -17,7 +19,14 @@ import {
   Check,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { poster, samples, type Draft, type Asset } from "../lib/studio";
+import {
+  poster,
+  starters,
+  clock,
+  type Tab,
+  type Draft,
+  type Asset,
+} from "../lib/studio";
 
 type Props = {
   models: string[];
@@ -104,18 +113,85 @@ const suggestions = [
   },
 ];
 
-export function FilmStack({ clips }: { clips: Asset[] }) {
-  const frames = clips.length
-    ? clips.slice(0, 3)
-    : [samples[0], samples[1], samples[2]];
+export function FootageShelf({
+  clips,
+  open,
+  remove,
+  busy,
+}: {
+  clips: Asset[];
+  open: (tab: Tab) => void;
+  remove: (id: string) => void;
+  busy: boolean;
+}) {
+  const row = useRef<HTMLDivElement>(null);
+  const previousCount = useRef(0);
+  useEffect(() => {
+    if (row.current && clips.length > previousCount.current)
+      row.current.scrollLeft = row.current.scrollWidth;
+    previousCount.current = clips.length;
+  }, [clips.length]);
+  const hasClips = clips.length > 0;
   return (
-    <div className="filmstack" data-count={frames.length} aria-hidden>
-      {frames.map((asset, i) => (
-        <div key={asset.id} className={"frame frame" + [1, 0, 2][i]}>
-          <img src={poster(asset)} alt="" />
-        </div>
-      ))}
-    </div>
+    <section
+      className="shelf"
+      aria-label={hasClips ? "Attached footage" : "Sample projects"}
+    >
+      <header>
+        <h2>{hasClips ? "Footage" : "Start with a sample"}</h2>
+        {hasClips && (
+          <small role="status">
+            {clips.length} {clips.length === 1 ? "clip" : "clips"} ·{" "}
+            {clock(clips.reduce((total, clip) => total + clip.duration, 0))}
+          </small>
+        )}
+      </header>
+      <div className="shelf-row" ref={row}>
+        {hasClips
+          ? clips.map((clip) => (
+              <div className="shot" key={clip.id}>
+                <div className="still">
+                  <img alt="" src={poster(clip)} />
+                  <time>{clock(clip.duration)}</time>
+                  <button
+                    className="icon"
+                    title={"Remove " + clip.name}
+                    disabled={busy}
+                    onClick={() => remove(clip.id)}
+                  >
+                    <X />
+                  </button>
+                </div>
+                <span title={clip.name}>{clip.name}</span>
+              </div>
+            ))
+          : starters.map((sample) => {
+              const sources = sample.initial!.sources;
+              return (
+                <button
+                  className="shot"
+                  key={sample.id}
+                  onClick={() => open(sample)}
+                  disabled={busy}
+                  title={"Open " + sample.name}
+                >
+                  <span className="still">
+                    <img alt="" src={poster(sources[0])} />
+                    <time>
+                      {clock(
+                        sources.reduce((total, a) => total + a.duration, 0),
+                      )}
+                    </time>
+                  </span>
+                  <span>
+                    {sample.name}
+                    <ArrowUpRight />
+                  </span>
+                </button>
+              );
+            })}
+      </div>
+    </section>
   );
 }
 
@@ -246,18 +322,37 @@ export function Composer({
           }
         }}
       >
-        {(!compact || draft.sources.length > 0 || draft.reference) && (
-          <div className="attachments" ref={attachments}>
-            {draft.sources.map((asset) => attachment(asset))}
-            {draft.reference && attachment(draft.reference, true)}
-            {!compact && (
-              <button className="add-media" onClick={() => pick(false)}>
-                <Plus />
-                Add footage
+        {compact ? (
+          (draft.sources.length > 0 || draft.reference) && (
+            <div className="attachments" ref={attachments}>
+              {draft.sources.map((asset) => attachment(asset))}
+              {draft.reference && attachment(draft.reference, true)}
+            </div>
+          )
+        ) : (
+          <div className="import-tools">
+            <button
+              className="add-media"
+              onClick={() => pick(false)}
+              disabled={busy}
+            >
+              <Paperclip />
+              {draft.sources.length ? "Add more" : "Add footage"}
+            </button>
+            <span className="drop-hint">or drop files here</span>
+            <div className="spacer" />
+            {draft.reference ? (
+              attachment(draft.reference, true)
+            ) : (
+              <button
+                className="reference"
+                title="Match framing, color and duration"
+                onClick={() => pick(true)}
+                disabled={busy}
+              >
+                <Film />
+                Reference
               </button>
-            )}
-            {!compact && !draft.sources.length && !draft.reference && (
-              <span className="drop-hint">or drag and drop</span>
             )}
           </div>
         )}
@@ -270,7 +365,7 @@ export function Composer({
               ? working
                 ? "Change something while I work…"
                 : "Describe your next change…"
-              : "Describe how you want your video edited…"
+              : "Describe the edit you have in mind…"
           }
           value={draft.prompt}
           onFocus={() => setMenu(null)}
@@ -309,18 +404,20 @@ export function Composer({
                 ? "Reels"
                 : draft.options.platform === "shorts"
                   ? "Shorts"
-                  : "Edit"}
+                  : "Edit settings"}
             </span>
           </button>
           <div className="spacer" />
-          <button
-            className="reference"
-            title="Match framing, color and duration. Silent montages also follow reference cuts."
-            onClick={() => pick(true)}
-          >
-            <Film />
-            <span>Reference</span>
-          </button>
+          {compact && (
+            <button
+              className="reference"
+              title="Match framing, color and duration. Silent montages also follow reference cuts."
+              onClick={() => pick(true)}
+            >
+              <Film />
+              <span>Reference</span>
+            </button>
+          )}
           <VoiceInput
             report={report}
             onText={(text) =>
@@ -329,7 +426,7 @@ export function Composer({
           />
           <button
             className="send"
-            title={working ? "Redirect edit" : "Submit edit"}
+            title={working ? "Redirect edit" : "Submit edit (Enter)"}
             disabled={busy}
             onClick={submit}
           >

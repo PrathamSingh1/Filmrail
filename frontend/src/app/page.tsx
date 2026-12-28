@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   CircleHelp,
+  HardDrive,
   Clapperboard,
   LoaderCircle,
   PanelLeft,
@@ -13,13 +14,12 @@ import {
 import { toast } from "sonner";
 import { MotionConfig } from "motion/react";
 import { AccountGate } from "../components/Account";
-import { Composer, FilmStack } from "../components/Composer";
+import { Composer, FootageShelf } from "../components/Composer";
 import { Dialog, Sidebar, type Modal } from "../components/Sidebar";
 import { Conversation, Preview } from "../components/Editor";
 import { EditSettings } from "../components/EditSettings";
 import {
   api,
-  clock,
   activeModel,
   type Session,
   emptyDraft,
@@ -439,6 +439,7 @@ function Studio({
               onClick={() => setCollapsed(true)}
             />
             <Sidebar
+              tabs={tabs}
               session={session}
               subtitles={() => setModal("subtitles")}
               data={data}
@@ -474,6 +475,7 @@ function Studio({
                   className={"tab" + (current === t.id ? " active" : "")}
                 >
                   <button
+                    aria-current={current === t.id ? "page" : undefined}
                     title={t.name}
                     onClick={() => {
                       if (!busy) select(t.id);
@@ -496,6 +498,13 @@ function Studio({
               <Plus />
             </button>
             <div className="spacer" />
+            <span
+              className="local-media"
+              title="Footage and exports stay on this computer"
+            >
+              <HardDrive />
+              Local media
+            </span>
             {tab.saved && (
               <button
                 className="icon"
@@ -562,26 +571,22 @@ function Studio({
             ) : (
               <section className="home">
                 <div className="center">
-                  <FilmStack clips={draft.sources} />
                   <h1>
                     {draft.sources.length
                       ? "How should we cut it?"
                       : "What are we editing?"}
                   </h1>
-                  {!!draft.sources.length && (
-                    <div className="clip-count" role="status">
-                      {draft.sources.length}{" "}
-                      {draft.sources.length === 1 ? "clip" : "clips"} ·{" "}
-                      {clock(
-                        draft.sources.reduce(
-                          (sum, asset) => sum + asset.duration,
-                          0,
-                        ),
-                      )}{" "}
-                      of footage
-                    </div>
-                  )}
                   {composer}
+                  <FootageShelf
+                    clips={draft.sources}
+                    open={open}
+                    busy={busy}
+                    remove={(id) =>
+                      update({
+                        sources: draft.sources.filter((clip) => clip.id !== id),
+                      })
+                    }
+                  />
                 </div>
               </section>
             )}
