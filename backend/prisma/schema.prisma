@@ -47,6 +47,7 @@ model Run {
   completedAt DateTime?
   preview     Boolean        @default(false)
   timeline    Json?
+  options     Json?
   events      EditingEvent[]
 
   @@index([projectId, startedAt])

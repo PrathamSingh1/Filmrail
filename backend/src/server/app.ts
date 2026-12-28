@@ -18,7 +18,7 @@ app.use((req, res, next) => {
 });
 app.use(
   cors({ origin: origins }),
-  express.json({ limit: "32kb" }),
+  express.json({ limit: "128kb" }),
   studio,
   reportError,
 );

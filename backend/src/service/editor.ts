@@ -3,7 +3,8 @@ import { db } from "../lib/db.js";
 import { file, probeVideo } from "../lib/media.js";
 import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
-import type { Instruction } from "../validation/input.js";
+import { editOptions, type Instruction } from "../validation/input.js";
+import { readSkills, resolveSkills } from "./skills.js";
 import { planEdits, predictStyle, type Plan } from "./planner.js";
 import { buildTimeline, renderVideo, type Clip } from "./render.js";
 import { impactTimes } from "./motion.js";
@@ -77,7 +78,26 @@ async function edit(
           prompts.join(" "),
           run.model as Instruction["model"],
         );
-        plan = planEdits(prompts, style, reference);
+        const options = editOptions.parse(run.options ?? {});
+        const intended = planEdits(prompts, style, reference);
+        const platform =
+          options.platform === "auto" ? intended.platform : options.platform;
+        const rules = resolveSkills(
+          await readSkills(),
+          platform,
+          options.priority,
+          run.prompt,
+        );
+        plan = planEdits([...rules.lines, ...prompts], style, reference);
+        if (options.platform !== "auto") {
+          plan.platform = options.platform;
+          plan.aspect = options.platform === "original" ? 0 : 9 / 16;
+        }
+        if (options.zoom !== "auto") plan.zoom = options.zoom;
+        if (options.captions !== "auto") {
+          plan.captions = options.captions !== "off";
+          plan.captionWords = options.captions === "one" ? 1 : 2;
+        }
         return (
           run.model +
           " suggested a " +
@@ -86,7 +106,11 @@ async function edit(
           plan.speed +
           "× speed with " +
           run.effort.toLowerCase() +
-          " render effort."
+          " render effort. " +
+          rules.summary +
+          " · " +
+          plan.platform +
+          " layout."
         );
       },
     ],

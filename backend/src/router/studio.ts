@@ -5,9 +5,24 @@ import { importVideo, streamProject } from "../handler/studio.js";
 import { db } from "../lib/db.js";
 import { file } from "../lib/media.js";
 import { startEdit } from "../service/editor.js";
+import {
+  readSkills,
+  saveSkill,
+  skillSlot,
+  skillFile,
+} from "../service/skills.js";
 import { id, instruction, named, projectEdit } from "../validation/input.js";
 
 export const studio = Router();
+studio.get("/skills", async (_, res) => {
+  res.set("Cache-Control", "no-store").json(await readSkills());
+});
+studio.put("/skills/:slot", async (req, res) => {
+  const slot = skillSlot.parse(req.params.slot);
+  const { content } = skillFile.parse(req.body);
+  await saveSkill(slot, content);
+  res.json({ saved: true });
+});
 const upload = multer({
   dest: mediaDir,
   limits: { files: 1, fileSize: 1024 ** 3 },
