@@ -1,179 +1,248 @@
 .account-screen {
-  overflow: auto;
-  padding: 32px 18px;
-  background: radial-gradient(ellipse at 50% 38%, #1b1b1d, #101011 64%);
+  background:
+    radial-gradient(ellipse 46% 42% at 50% 34%, #171720 0%, transparent 100%),
+    #0e0e10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
-.account-panel {
-  width: min(428px, 100%);
-  margin: auto;
-  min-width: 0;
-  text-align: center;
+.access-bar {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px clamp(18px, 2.5vw, 44px);
 }
 .account-brand {
   display: flex;
-  gap: 9px;
   align-items: center;
-  justify-content: center;
-  font-size: 21px;
+  gap: 8px;
+  font-size: 17px;
   letter-spacing: -0.05em;
-  font-weight: 630;
+  font-weight: 620;
 }
 .account-brand svg {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
-.account-strip {
+.setup-link,
+.recheck {
+  font-size: 12px;
+  color: #abaab4;
+  padding: 7px 10px;
+  border-radius: 6px;
+}
+.setup-link svg,
+.recheck svg,
+.privacy-note svg {
+  width: 14px;
+  height: 14px;
+}
+.access-bar a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: white;
+}
+.access-bar code {
+  font: 12px var(--mono);
+  padding: 2px 4px;
+  background: #151518;
+  border: 1px solid #ffffff15;
+  border-radius: 4px;
+}
+.account-panel {
+  width: min(405px, calc(100% - 36px));
+  margin: auto;
+  flex: none;
+  text-align: center;
+  padding-bottom: 38px;
+}
+.signal {
+  height: clamp(112px, 17vh, 168px);
   position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 3px;
-  margin: 40px -3% 28px;
-  isolation: isolate;
-  mask-image: linear-gradient(90deg, transparent, #000 22% 78%, transparent);
+  place-items: center;
+  margin-bottom: 12px;
 }
-.account-strip img {
-  width: 100%;
-  height: clamp(52px, 14vw, 72px);
-  object-fit: cover;
-  border-radius: 4px;
-  margin: 13px 0;
-  filter: saturate(0.82);
-}
-.account-strip:before {
-  content: "";
+.signal > svg {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 3px;
-  height: 4px;
-  background: repeating-linear-gradient(
-    90deg,
-    #ffffff30 0 1px,
-    transparent 1px 9px
-  );
+  width: min(900px, 116vw);
+  height: auto;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 0 13px #a59bff55);
+  pointer-events: none;
 }
-.account-strip:after {
-  content: "";
-  position: absolute;
-  inset: 0 50% 0 auto;
-  background: #f5f5f5;
-  width: 9px;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 6px,
-    56% 11px,
-    56% 100%,
-    44% 100%,
-    44% 11px,
-    0 6px
-  );
+.signal-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  background: linear-gradient(150deg, #3a3b47 0%, #24242c 48%, #15151b);
+  box-shadow:
+    0 0 0 1px #0b0b0e,
+    0 10px 25px #0008,
+    inset 0 0 0 1px #ffffff28,
+    inset 0 2px 1px #ffffff15;
+}
+.signal-mark svg {
+  width: 39px;
+  height: 36px;
+  color: #f4f4ff;
+  filter: drop-shadow(0 2px 3px #0005);
 }
 .account-panel h1 {
-  font-size: clamp(26px, 5vw, 32px);
-  margin: 0 0 8px;
-  letter-spacing: -0.045em;
+  font-size: clamp(26px, 4vw, 32px);
+  line-height: 1.2;
   font-weight: 560;
+  letter-spacing: -0.048em;
+  margin: 0 0 10px;
 }
 .account-panel p {
-  color: var(--muted);
+  color: #aaaab2;
+  font-size: 14px;
+  letter-spacing: -0.012em;
   text-wrap: balance;
-  line-height: 1.55;
 }
 .account-rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  min-height: 154px;
-  margin: 28px 0 10px;
+  gap: 9px;
+  margin: 30px 0 14px;
+  min-height: 145px;
 }
 .account-row,
 .account-loading {
-  min-height: 72px;
   display: flex;
+  gap: 13px;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border-radius: 14px;
   text-align: left;
+  border-radius: 11px;
+  background: #18181b;
+  border: 1px solid #ffffff15;
+  min-height: 68px;
+  padding: 12px 15px;
   min-width: 0;
-}
-.account-row {
-  background: #1b1b1d;
-  border: 1px solid #303032;
-  color: var(--muted);
+  color: #dbdbe0;
 }
 .account-row.ready {
-  background: #262629;
-  border-color: #414145;
-  color: #fafafa;
+  background: linear-gradient(#252529, #202024);
+  color: #f5f5fa;
+  border-color: #ffffff25;
   box-shadow:
-    0 4px 12px #0002,
+    0 2px 4px #0002,
     inset 0 1px #ffffff06;
 }
-.account-row.ready:hover:not(:disabled) {
-  background: #303034;
+.account-row .identity {
+  gap: 2px;
 }
-.account-row.ready:active:not(:disabled) {
-  transform: scale(0.99);
+.account-row strong {
+  font-size: 14px;
+  letter-spacing: -0.015em;
 }
-.account-row.ready > svg {
-  transition: transform 0.16s var(--ease);
-}
-@media (hover: hover) {
-  .account-row.ready:hover > svg {
-    transform: translateX(2px);
-  }
+.online {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #80caa6;
+  vertical-align: middle;
+  margin: 0 0 2px 8px;
 }
 .provider-icon {
-  width: 36px;
-  height: 36px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: #ffffff08;
-  border: 1px solid #ffffff12;
+  width: 34px;
+  height: 34px;
   flex: none;
+  border: 1px solid #ffffff1a;
+  background: #ffffff05;
+  border-radius: 9px;
 }
 .provider-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
+  stroke-width: 2;
 }
 .account-row a,
-.copy-command,
-.recheck,
-.account-footer button {
+.copy-command {
   font-size: 12px;
-  gap: 5px;
-  padding: 8px;
-  color: #cbcbcf;
-  flex: none;
-}
-.account-row a:hover,
-.copy-command:hover,
-.recheck:hover,
-.account-footer button:hover {
-  background: #ffffff0d;
-  color: white;
-}
-.account-row a svg,
-.copy-command svg,
-.recheck svg,
-.account-footer svg {
-  width: 14px;
-  height: 14px;
+  color: #c8c8d1;
+  gap: 4px;
+  padding: 5px 8px;
+  background: #ffffff07;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  border-radius: 6px;
 }
 .copy-command {
   font: 11px var(--mono);
 }
+.account-row a svg,
+.copy-command svg {
+  width: 13px;
+  height: 13px;
+}
+.enter-editor {
+  color: #d6d5f9;
+  transition: transform 0.16s var(--ease);
+  margin-right: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .account-row.ready:hover:not(:disabled) {
+    background: #2a2a31;
+    border-color: #ffffff35;
+  }
+  .account-row.ready:hover .enter-editor {
+    transform: translateX(2px);
+  }
+  .account-row a:hover,
+  .copy-command:hover {
+    background: #ffffff10;
+  }
+}
 .account-loading {
   justify-content: center;
   color: var(--muted);
+  background: none;
+  border: 0;
 }
-.account-panel .privacy-note {
-  margin: 30px auto 0;
-  max-width: 365px;
+.privacy-note {
+  color: #95959e;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
   font-size: 12px;
+  line-height: 1.55;
+  padding: 12px 20px 24px;
+  max-width: 475px;
+  text-align: left;
+}
+.privacy-note svg {
+  margin-top: 2px;
+}
+@media (max-height: 680px) {
+  .access-bar {
+    padding-block: 10px;
+  }
+  .signal {
+    height: 88px;
+  }
+  .signal-mark {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+  }
+  .account-panel {
+    padding-bottom: 14px;
+  }
+  .account-rows {
+    margin-top: 20px;
+  }
 }
 .account-error,
 dialog [role="alert"] {
@@ -253,9 +322,7 @@ dialog [role="alert"] {
   .copy-command {
     font-size: 10px;
   }
-  .account-strip {
-    margin: 22px 0 18px;
-  }
+
   .controls .selector > button {
     padding: 0 4px;
     gap: 3px;
@@ -268,7 +335,7 @@ dialog [role="alert"] {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .account-row.ready:hover > svg {
+  .account-row.ready:hover .enter-editor {
     transform: none;
   }
 }

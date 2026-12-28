@@ -7,16 +7,13 @@ import {
   LoaderCircle,
   RefreshCw,
   Terminal,
-  Sun,
+  Asterisk,
+  BookOpen,
+  HardDrive,
+  X,
 } from "lucide-react";
 import { Logo } from "./Sidebar";
-import {
-  poster,
-  request,
-  samples,
-  type Session,
-  type Provider,
-} from "../lib/studio";
+import { request, type Session, type Provider } from "../lib/studio";
 
 type Account = {
   model: Provider;
@@ -59,6 +56,102 @@ function Setup({ account }: { account: Account }) {
       {command}
       {copied ? <Check /> : <Copy />}
     </button>
+  );
+}
+
+function SetupGuide() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button
+        className="setup-link"
+        onClick={() => dialog.current?.showModal()}
+      >
+        <BookOpen />
+        Setup guide
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label="Editor setup"
+        onClick={(event) => {
+          if (event.target === dialog.current) dialog.current.close();
+        }}
+      >
+        <div className="dialog-content">
+          <header>
+            <h2>Connect an editor</h2>
+            <button
+              className="icon"
+              title="Close"
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
+            </button>
+          </header>
+          <p>
+            Install{" "}
+            <a
+              href="https://developers.openai.com/codex/cli"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Codex
+            </a>{" "}
+            or{" "}
+            <a
+              href="https://code.claude.com/docs/en/setup"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Claude Code
+            </a>{" "}
+            on the computer running Filmrail.
+          </p>
+          <p>
+            In a terminal, run <code>codex login</code> or{" "}
+            <code>claude auth login</code> and sign in with your account.
+          </p>
+          <p>
+            Return here and choose <strong>Check again</strong>. Accounts with
+            the same email share a workspace.
+          </p>
+        </div>
+      </dialog>
+    </>
+  );
+}
+
+function Signal() {
+  return (
+    <div className="signal" aria-hidden>
+      <svg viewBox="0 0 900 180" fill="none">
+        <defs>
+          <linearGradient id="spectrum">
+            <stop stopColor="#9599ea" stopOpacity="0" />
+            <stop offset=".27" stopColor="#8184cc" />
+            <stop offset=".43" stopColor="#dbdfff" />
+            <stop offset=".57" stopColor="#d8d8ff" />
+            <stop offset=".73" stopColor="#918ade" />
+            <stop offset="1" stopColor="#938cef" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <g stroke="url(#spectrum)" strokeWidth=".8">
+          {Array.from({ length: 36 }, (_, i) => {
+            const f = i / 35;
+            return (
+              <path
+                key={i}
+                opacity={0.24 + 0.48 * f}
+                d={`M0 ${106 - 28 * f} C150 ${8 + 104 * f} 219 ${218 - 215 * f} 328 ${115 - 62 * f} S487 ${140 + 60 * f} 584 ${63 + 43 * f} S718 ${145 - 156 * f} 900 ${74 + 24 * f}`}
+              />
+            );
+          })}
+        </g>
+      </svg>
+      <div className="signal-mark">
+        <Logo />
+      </div>
+    </div>
   );
 }
 
@@ -131,21 +224,21 @@ export function AccountGate({
   if (state?.session) return children(state.session, disconnect);
   return (
     <main className="account-screen">
-      <section className="account-panel" aria-labelledby="connect-heading">
+      <header className="access-bar">
         <div className="account-brand">
-          <Logo /> Filmrail
+          <Logo />
+          Filmrail
         </div>
-        <div className="account-strip" aria-hidden>
-          {[1, 0, 2, 3, 4].map((i) => (
-            <img key={i} src={poster(samples[i])} alt="" />
-          ))}
-        </div>
+        <SetupGuide />
+      </header>
+      <section className="account-panel" aria-labelledby="connect-heading">
+        <Signal />
         <h1 id="connect-heading">Choose your editor</h1>
-        <p>Use an account signed in on this computer.</p>
-        <div className="account-rows">
+        <p>Connect a signed-in account to open your workspace.</p>
+        <div className="account-rows" aria-busy={!!pending}>
           {state?.accounts.map((account) => {
             const codex = account.model === "Codex";
-            const icon = codex ? <Terminal /> : <Sun />;
+            const icon = codex ? <Terminal /> : <Asterisk />;
             const name = codex ? "Codex" : "Claude Code";
             const label =
               account.email ??
@@ -158,7 +251,12 @@ export function AccountGate({
               <>
                 <span className="provider-icon">{icon}</span>
                 <span className="identity">
-                  <strong>{name}</strong>
+                  <strong>
+                    {name}
+                    {account.email && (
+                      <i className="online" aria-label="Signed in" />
+                    )}
+                  </strong>
                   <small title={label}>{label}</small>
                 </span>
               </>
@@ -174,7 +272,7 @@ export function AccountGate({
                 {pending === account.model ? (
                   <LoaderCircle className="spin" />
                 ) : (
-                  <ArrowRight />
+                  <ArrowRight className="enter-editor" />
                 )}
               </button>
             ) : (
@@ -185,6 +283,7 @@ export function AccountGate({
             );
           }) ?? (
             <div className="account-loading" role="status">
+              {!pending && "Couldn’t check accounts"}
               {pending && (
                 <>
                   <LoaderCircle className="spin" />
@@ -203,11 +302,14 @@ export function AccountGate({
           <RefreshCw className={pending === "refresh" ? "spin" : ""} />
           Check again
         </button>
-        <p className="privacy-note">
-          Video and audio stay here. Your editor receives instructions, matching
-          skill rules and cutaway filenames when you send an edit.
-        </p>
       </section>
+      <footer className="privacy-note">
+        <HardDrive />
+        <span>
+          Media stays on this computer. Your editor receives edit instructions,
+          matching rules and cutaway filenames.
+        </span>
+      </footer>
     </main>
   );
 }
