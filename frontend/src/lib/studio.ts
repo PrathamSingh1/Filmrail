@@ -116,10 +116,12 @@ export async function request<T>(
   const form = body instanceof FormData;
   const response = await fetch(api + path, {
     method,
-    headers: form ? {} : { "Content-Type": "application/json" },
+    headers: body && !form ? { "Content-Type": "application/json" } : {},
     body: form ? body : JSON.stringify(body),
   }).catch(() => {
-    throw new Error("Cannot reach Filmrail. Start the backend on port 4000.");
+    throw new Error(
+      `Cannot reach ${api} from ${window.location.origin}. Check the API and allowed frontend port.`,
+    );
   });
   const data = await response.json();
   if (!response.ok)

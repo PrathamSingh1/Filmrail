@@ -3,7 +3,11 @@ import { resolve } from "node:path";
 
 export const mediaDir = resolve("media");
 export const port = Number(process.env.PORT || 4000);
-export const origins = ["http://127.0.0.1:3000", "http://localhost:3000"];
+// Next dev falls back to 3001 when the default port is occupied.
+export const origins = [3000, 3001].flatMap((frontendPort) => [
+  `http://127.0.0.1:${frontendPort}`,
+  `http://localhost:${frontendPort}`,
+]);
 export const schema = "filmrail";
 
 export function databaseUrl(direct = false) {

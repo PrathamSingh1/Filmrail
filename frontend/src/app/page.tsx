@@ -74,8 +74,10 @@ export default function Studio() {
   const refresh = useCallback(async () => {
     try {
       setData(await request<Workspace>("/workspace"));
+      setError("");
       setOffline(false);
-    } catch {
+    } catch (err) {
+      setError((err as Error).message);
       setOffline(true);
     }
   }, []);
