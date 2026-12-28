@@ -12,6 +12,7 @@ test("reference cuts rotate silent clips without repeating frames", async () => 
   const assets = ["a", "b"].map((id) => ({
     id,
     name: id,
+    ownerId: null,
     duration: 3,
     width: 80,
     height: 60,

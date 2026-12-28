@@ -18,6 +18,7 @@ test("clip ranges respect the total duration and source order", async () => {
   const sources = ["one", "two"].map((id) => ({
     id,
     name: id,
+    ownerId: null,
     width: 100,
     height: 200,
     hasAudio: false,

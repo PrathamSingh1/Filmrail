@@ -8,22 +8,40 @@ datasource db {
   provider = "postgresql"
 }
 
+model Account {
+  id       String    @id @default(uuid())
+  email    String    @unique
+  folders  Folder[]
+  projects Project[]
+  assets   Asset[]
+}
+
 model Folder {
+  ownerId  String?
+  owner    Account?  @relation(fields: [ownerId], references: [id])
   id       String    @id @default(uuid())
   name     String
   projects Project[]
+
+  @@index([ownerId])
 }
 
 model Project {
+  ownerId   String?
+  owner     Account? @relation(fields: [ownerId], references: [id])
   id        String   @id @default(uuid())
   name      String
   folderId  String?
   folder    Folder?  @relation(fields: [folderId], references: [id])
   updatedAt DateTime @updatedAt
   runs      Run[]
+
+  @@index([ownerId])
 }
 
 model Asset {
+  ownerId   String?
+  owner     Account? @relation(fields: [ownerId], references: [id])
   id        String   @id
   name      String
   width     Int
@@ -31,6 +49,8 @@ model Asset {
   duration  Float
   hasAudio  Boolean
   createdAt DateTime @default(now())
+
+  @@index([ownerId])
 }
 
 model Run {

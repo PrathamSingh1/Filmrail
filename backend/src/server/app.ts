@@ -1,3 +1,4 @@
+import { account } from "../router/account.js";
 import cors from "cors";
 import express from "express";
 import { origins, port } from "../config/environment.js";
@@ -14,11 +15,13 @@ app.use((req, res, next) => {
     res.sendStatus(403);
     return;
   }
+  res.set("Cache-Control", "private, no-store");
   next();
 });
 app.use(
-  cors({ origin: origins }),
+  cors({ origin: origins, credentials: true }),
   express.json({ limit: "128kb" }),
+  account,
   studio,
   reportError,
 );
