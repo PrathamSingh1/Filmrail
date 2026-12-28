@@ -158,8 +158,17 @@ async function edit(
     [
       "EXPORT",
       "Rendering a live preview",
-      async () => {
-        await renderVideo(run, assets, clips, plan, subtitled, true, signal);
+      async (report) => {
+        await renderVideo(
+          run,
+          assets,
+          clips,
+          plan,
+          subtitled,
+          true,
+          signal,
+          report,
+        );
         signal.throwIfAborted();
         await updateRun(run.id, { preview: true });
         return "Encoded the opening segment at 480px for a quick review.";
@@ -168,7 +177,7 @@ async function edit(
     [
       "EXPORT",
       "Encoding and checking video",
-      async () => {
+      async (report) => {
         const output = await renderVideo(
           run,
           assets,
@@ -177,6 +186,7 @@ async function edit(
           subtitled,
           false,
           signal,
+          report,
         );
         const video = await probeVideo(output);
         return (

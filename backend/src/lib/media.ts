@@ -9,6 +9,7 @@ export function runTool(
   tool: "ffmpeg" | "ffprobe",
   args: string[],
   signal?: AbortSignal,
+  onOutput?: (chunk: Buffer) => void,
 ) {
   return new Promise<{ output: Buffer; log: string }>((resolve, reject) => {
     const proc = spawn(tool, ["-hide_banner", ...args], {
@@ -20,7 +21,7 @@ export function runTool(
     });
     const chunks: Buffer[] = [];
     let log = "";
-    proc.stdout.on("data", (chunk) => chunks.push(chunk));
+    proc.stdout.on("data", onOutput ?? ((chunk) => chunks.push(chunk)));
     proc.stderr.on("data", (chunk) => {
       log = (log + chunk).slice(-100000);
     });
@@ -53,7 +54,7 @@ export async function probeVideo(path: string) {
     "-v",
     "error",
     "-show_entries",
-    "stream=codec_type,width,height:format=duration",
+    "stream=codec_type,width,height:stream_side_data=rotation:format=duration",
     "-of",
     "json",
     ...input(path),
@@ -72,9 +73,12 @@ export async function probeVideo(path: string) {
   ) {
     throw new Error("Choose a video between 0.1 seconds and one hour.");
   }
+  const rotated = video.side_data_list?.some(
+    (data: { rotation?: number }) => Math.abs(data.rotation ?? 0) === 90,
+  );
   return {
-    width: Number(video.width),
-    height: Number(video.height),
+    width: Number(rotated ? video.height : video.width),
+    height: Number(rotated ? video.width : video.height),
     duration,
     hasAudio: data.streams.some(
       (s: { codec_type: string }) => s.codec_type === "audio",

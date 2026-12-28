@@ -25,7 +25,7 @@ export async function updateRun(
 type Step = [
   EditingEvent["category"],
   string,
-  () => Promise<string>,
+  (report: (percent: number) => void) => Promise<string>,
   (() => string | undefined)?,
 ];
 
@@ -83,7 +83,28 @@ export async function performSteps(
       }
       await save([change(action, "running")]);
       signal.throwIfAborted();
-      const details = await step[2]();
+      // Keep database writes in order without blocking the encoder's stdout.
+      let writing: Promise<void> | undefined;
+      let writeError: unknown;
+      const report = (percent: number) => {
+        if (writing || signal.aborted || percent <= (action.progress ?? 0))
+          return;
+        action.progress = percent;
+        const snapshot = {
+          ...action,
+          recordedAt: new Date(),
+          sequence: ++sequence,
+        };
+        writing = save([snapshot])
+          .catch((error) => {
+            writeError = error;
+          })
+          .finally(() => {
+            writing = undefined;
+          });
+      };
+      const details = await step[2](report).finally(() => writing);
+      if (writeError) throw writeError;
       signal.throwIfAborted();
       await save([change(action, "completed", details)]);
     }

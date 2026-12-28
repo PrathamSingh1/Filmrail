@@ -55,6 +55,7 @@ export async function renderVideo(
   subtitled: Set<string>,
   preview: boolean,
   signal: AbortSignal,
+  report: (percent: number) => void,
 ) {
   const size = preview
     ? 480
@@ -125,12 +126,17 @@ export async function renderVideo(
     );
   filters.push("[cut]" + effects.join(",") + "[video]");
   const path = file(run.id, preview ? ".draft.mp4" : ".mp4");
+  let pending = "";
   await runTool(
     "ffmpeg",
     [
       "-y",
       "-v",
       "error",
+      "-progress",
+      "pipe:1",
+      "-stats_period",
+      "0.5",
       ...args,
       "-filter_complex",
       filters.join(";"),
@@ -153,6 +159,16 @@ export async function renderVideo(
       path,
     ],
     signal,
+    (chunk) => {
+      const lines = (pending + chunk.toString()).split("\n");
+      pending = lines.pop()!;
+      for (const line of lines) {
+        if (!line.startsWith("out_time_us=")) continue;
+        const microseconds = Number(line.slice(12));
+        if (Number.isFinite(microseconds))
+          report(Math.min(99, Math.floor(microseconds / (length * 10000))));
+      }
+    },
   );
   return path;
 }
