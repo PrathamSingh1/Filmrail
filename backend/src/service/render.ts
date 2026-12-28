@@ -73,6 +73,21 @@ export async function buildTimeline(
   return clips;
 }
 
+export function transitionTimes(plan: Plan, clips: Clip[]) {
+  if (!plan.sfx || plan.mute) return [];
+  const times = [
+    ...plan.inserts.map((insert) => insert.start),
+    ...plan.hits,
+    ...clips.slice(1).map((c) => c.offset),
+  ].sort((a, b) => a - b);
+  const accents: number[] = [];
+  for (const time of times) {
+    if (time >= (accents.at(-1) ?? -2) + 1.5) accents.push(time);
+    if (accents.length >= 24) break;
+  }
+  return accents;
+}
+
 export async function renderVideo(
   run: Run,
   assets: Asset[],
@@ -188,6 +203,28 @@ export async function renderVideo(
       "fade=out:st=" + Math.max(0, length - 0.35) + ":d=0.35",
     );
   filters.push(picture + effects.join(",") + "[video]");
+  const accents = transitionTimes(plan, clips).filter((t) => t < length);
+  for (const [i, time] of accents.entries()) {
+    const delay = Math.max(0, Math.round((time - 0.09) * 1000));
+    filters.push(
+      "anoisesrc=color=pink:duration=0.32:amplitude=0.38:sample_rate=48000:seed=" +
+        (i + 1) +
+        ",highpass=f=260,lowpass=f=3400,afade=t=in:d=0.09,afade=t=out:st=0.09:d=0.23,adelay=" +
+        delay +
+        ":all=1[swish" +
+        i +
+        "]",
+    );
+  }
+  if (accents.length) {
+    filters.push(
+      "[audio]" +
+        accents.map((_, i) => "[swish" + i + "]").join("") +
+        "amix=inputs=" +
+        (accents.length + 1) +
+        ":duration=first:normalize=0,alimiter=limit=0.98:level=0:latency=1[mix]",
+    );
+  }
   const path = file(run.id, preview ? ".draft.mp4" : ".mp4");
   let pending = "";
   await runTool(
@@ -206,7 +243,7 @@ export async function renderVideo(
       "-map",
       "[video]",
       "-map",
-      "[audio]",
+      accents.length ? "[mix]" : "[audio]",
       "-c:v",
       "libx264",
       "-preset",

@@ -6,7 +6,12 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
 import { readSkills, resolveSkills } from "./skills.js";
 import { bestMatch, planEdits, predictStyle, type Plan } from "./planner.js";
-import { buildTimeline, renderVideo, type Clip } from "./render.js";
+import {
+  buildTimeline,
+  renderVideo,
+  transitionTimes,
+  type Clip,
+} from "./render.js";
 import { impactTimes } from "./motion.js";
 import { matchColor, sampleLook } from "./reference.js";
 import {
@@ -326,6 +331,21 @@ async function edit(
         plan.title || plan.fade || plan.captions || plan.zoom !== "off"
           ? undefined
           : "No text or motion requested.",
+    ],
+    [
+      "AUDIO",
+      "Placing transition effects",
+      async () =>
+        transitionTimes(plan, clips).length +
+        " subtle sweeps at cuts, B-roll entrances or zoom peaks. Limited the mix to prevent clipping.",
+      () =>
+        !plan.sfx
+          ? "No sound effects requested."
+          : plan.mute
+            ? "The output is muted."
+            : !transitionTimes(plan, clips).length
+              ? "No transitions to emphasize."
+              : undefined,
     ],
     [
       "EXPORT",

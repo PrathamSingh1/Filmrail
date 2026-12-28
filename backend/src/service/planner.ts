@@ -73,8 +73,14 @@ export function planEdits(
     reverse = false;
   let title = "";
   let broll = false;
+  let sfx = false;
   for (const prompt of prompts) {
     const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
+    if (/\bsfx\b|sound effects?|whoosh/.test(text))
+      sfx =
+        !/(remove|no|disable|without) (the )?(sfx|sound effects?|whoosh)/.test(
+          text,
+        );
     if (/\bb[ -]?roll\b|\bcutaways?\b/.test(text))
       broll = !/(remove|no|without|disable) (the )?(b[ -]?roll|cutaways?)/.test(
         text,
@@ -144,7 +150,7 @@ export function planEdits(
     if (/silence|pauses|dead air|quiet parts/.test(text))
       removePauses = !/keep (the )?(silence|pauses)/.test(text);
     if (/clean|denoise|dialogue|normalize/.test(text)) clean = true;
-    if (/mute|no audio|silent|remove sound/.test(text))
+    if (/mute|no audio|silent|remove sound(?! effects?)/.test(text))
       mute = !/unmute/.test(text);
     if (/captions?|subtitles?/.test(text))
       captions = !/(no|remove|without) (the )?(captions?|subtitles?)/.test(
@@ -163,6 +169,7 @@ export function planEdits(
     style,
     matchReference,
     broll,
+    sfx,
     inserts: [] as { id: string; start: number; duration: number }[],
     gradeFilter: "",
     referenceCuts: [] as number[],
