@@ -1,0 +1,158 @@
+import { writeFile } from "node:fs/promises";
+import type { Asset, Run } from "../generated/prisma/client.js";
+import { extractSpeech, file, input, runTool } from "../lib/media.js";
+import type { Plan } from "./planner.js";
+
+export const grades = {
+  cinematic: "eq=contrast=1.13:saturation=0.88,colorbalance=bs=0.06:rh=0.08",
+  mono: "hue=s=0",
+  warm: "colorbalance=rs=0.07:rm=0.09:bm=-0.09",
+  cool: "colorbalance=bs=0.08:bm=0.08:rm=-0.05",
+  natural: "null",
+};
+export type Clip = {
+  assetId: string;
+  start: number;
+  duration: number;
+  offset: number;
+};
+
+export async function buildTimeline(
+  assets: Asset[],
+  plan: Plan,
+  signal: AbortSignal,
+) {
+  const clips: Clip[] = [];
+  let offset = 0;
+  for (const asset of plan.reverse ? [...assets].reverse() : assets) {
+    const spans =
+      plan.removePauses && asset.hasAudio
+        ? await extractSpeech(file(asset.id), asset.duration, signal)
+        : [[0, asset.duration]];
+    for (const [start, end] of spans) {
+      const duration = Math.min(
+        (end - start) / plan.speed,
+        plan.limit - offset,
+      );
+      if (duration < 0.05) continue;
+      if (clips.length >= 120)
+        throw new Error("More than 120 cuts. Try a shorter source.");
+      clips.push({ assetId: asset.id, start, duration, offset });
+      offset += duration;
+      if (offset >= plan.limit) return clips;
+    }
+  }
+  if (!clips.length)
+    throw new Error("No usable video remained. Try a longer clip.");
+  return clips;
+}
+
+export async function renderVideo(
+  run: Run,
+  assets: Asset[],
+  clips: Clip[],
+  plan: Plan,
+  subtitled: Set<string>,
+  preview: boolean,
+  signal: AbortSignal,
+) {
+  const size = preview
+    ? 480
+    : ({ Low: 854, Medium: 1280, High: 1920 }[run.effort] ?? 1280);
+  const ratio = plan.aspect || assets[0].width / assets[0].height;
+  const width = Math.max(2, Math.round((size * Math.min(1, ratio)) / 2) * 2);
+  const height = Math.max(2, Math.round(size / Math.max(1, ratio) / 2) * 2);
+  const args: string[] = [];
+  const filters: string[] = [];
+  const inputs: string[] = [];
+  let length = 0;
+  for (const [i, clip] of clips.entries()) {
+    const duration = Math.min(clip.duration, preview ? 8 - length : Infinity);
+    if (duration < 0.04) break;
+    const asset = assets.find((a) => a.id === clip.assetId)!;
+    args.push(
+      "-threads",
+      "2",
+      "-ss",
+      String(clip.start),
+      "-t",
+      String(duration * plan.speed),
+      ...input(file(asset.id)),
+    );
+    const video = [
+      "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase",
+      "crop=" + width + ":" + height,
+      "setsar=1",
+      "format=yuv420p",
+      grades[plan.style],
+    ];
+    if (subtitled.has(asset.id))
+      video.push(
+        "setpts=PTS+" + clip.start + "/TB",
+        "subtitles=" + asset.id + ".srt",
+      );
+    video.push("setpts=(PTS-STARTPTS)/" + plan.speed, "fps=24");
+    filters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
+    const sound =
+      asset.hasAudio && !plan.mute
+        ? "[" +
+          i +
+          ":a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,atempo=" +
+          plan.speed +
+          (plan.clean ? ",highpass=f=80,afftdn,dynaudnorm" : "") +
+          ",apad"
+        : "anullsrc=r=48000:cl=stereo";
+    filters.push(sound + ",atrim=duration=" + duration + "[a" + i + "]");
+    inputs.push("[v" + i + "][a" + i + "]");
+    length += duration;
+  }
+  filters.push(
+    inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
+  );
+  const effects = ["null"];
+  if (plan.title) {
+    await writeFile(file(run.id, ".txt"), plan.title);
+    effects.push(
+      "drawtext=textfile=" +
+        run.id +
+        ".txt:expansion=none:fontsize=w/18:fontcolor=white:shadowx=2:shadowy=2:x=(w-tw)/2:y=(h-th)/2:alpha='min(1,t*4)*min(1,max(0,(3-t)*3))'",
+    );
+  }
+  if (plan.fade)
+    effects.push(
+      "fade=in:d=0.35",
+      "fade=out:st=" + Math.max(0, length - 0.35) + ":d=0.35",
+    );
+  filters.push("[cut]" + effects.join(",") + "[video]");
+  const path = file(run.id, preview ? ".draft.mp4" : ".mp4");
+  await runTool(
+    "ffmpeg",
+    [
+      "-y",
+      "-v",
+      "error",
+      ...args,
+      "-filter_complex",
+      filters.join(";"),
+      "-map",
+      "[video]",
+      "-map",
+      "[audio]",
+      "-c:v",
+      "libx264",
+      "-preset",
+      preview ? "ultrafast" : "veryfast",
+      "-threads",
+      "4",
+      "-crf",
+      run.effort === "High" ? "18" : "22",
+      "-c:a",
+      "aac",
+      "-movflags",
+      "+faststart",
+      path,
+    ],
+    signal,
+  );
+  return path;
+}

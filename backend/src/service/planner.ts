@@ -1,0 +1,112 @@
+import { env, pipeline } from "@huggingface/transformers";
+import type { Instruction } from "../validation/input.js";
+
+env.cacheDir = ".cache/models";
+
+const styles = {
+  cinematic: "dramatic cinematic film trailer moody movie rich colors",
+  warm: "warm sunny golden sunset orange nostalgic vintage tones",
+  cool: "cold cool blue winter icy tones",
+  mono: "black and white monochrome grayscale noir",
+  natural: "simple clean natural neutral colors original footage",
+};
+const looks = Object.keys(styles) as (keyof typeof styles)[];
+const loadEncoder = (name: Instruction["model"]) =>
+  pipeline(
+    "feature-extraction",
+    name === "MiniLM" ? "Xenova/all-MiniLM-L6-v2" : "Xenova/bge-small-en-v1.5",
+    { dtype: "q8" },
+  );
+const encoders = new Map<string, ReturnType<typeof loadEncoder>>();
+
+export async function predictStyle(text: string, model: Instruction["model"]) {
+  if (!encoders.has(model)) encoders.set(model, loadEncoder(model));
+  try {
+    const encode = await encoders.get(model)!;
+    const [prompt, ...vectors] = (
+      await encode([text, ...Object.values(styles)], {
+        pooling: "mean",
+        normalize: true,
+      })
+    ).tolist() as number[][];
+    const scores = vectors.map((vector) =>
+      vector.reduce((sum, x, i) => sum + x * prompt[i], 0),
+    );
+    return looks[scores.indexOf(Math.max(...scores))];
+  } catch {
+    encoders.delete(model);
+    throw new Error(
+      "Local language model unavailable. Check the model download and retry.",
+    );
+  }
+}
+
+export function planEdits(
+  prompts: string[],
+  inferred: keyof typeof styles,
+  reference?: { width: number; height: number; duration: number },
+) {
+  let style = inferred;
+  let aspect = reference ? reference.width / reference.height : 0;
+  let limit = reference?.duration ?? Infinity;
+  let speed = 1,
+    removePauses = false,
+    mute = false,
+    clean = false,
+    captions = false,
+    fade = false,
+    reverse = false;
+  let title = "";
+  for (const prompt of prompts) {
+    const text = prompt.toLowerCase();
+    if (/cinema|dramatic|movie|trailer/.test(text)) style = "cinematic";
+    if (/warm|golden|vintage/.test(text)) style = "warm";
+    if (/cool|cold|icy/.test(text)) style = "cool";
+    if (/black\s*(and|&|\+)\s*white|noir|monochrome|gr[ae]yscale/.test(text))
+      style = "mono";
+    if (/original colou?r|natural|no grade|neutral/.test(text))
+      style = "natural";
+    if (/vertical|portrait|reel|tiktok|9:16|shorts/.test(text)) aspect = 9 / 16;
+    if (/landscape|horizontal|16:9|widescreen/.test(text)) aspect = 16 / 9;
+    if (/square|1:1/.test(text)) aspect = 1;
+    if (/faster|fast.paced|speed up/.test(text)) speed = 1.3;
+    if (/slow/.test(text)) speed = 0.75;
+    if (/normal speed/.test(text)) speed = 1;
+    const seconds = text.match(
+      /\b(\d{1,4}(?:\.\d+)?)\s*[- ]?(?:s|sec|secs|seconds?)\b/,
+    );
+    if (seconds) limit = Math.max(0.25, Number(seconds[1]));
+    if (/full length|untrim/.test(text)) limit = Infinity;
+    if (/silence|pauses|dead air|quiet parts/.test(text))
+      removePauses = !/keep (the )?(silence|pauses)/.test(text);
+    if (/clean|denoise|dialogue|normalize/.test(text)) clean = true;
+    if (/mute|no audio|silent|remove sound/.test(text))
+      mute = !/unmute/.test(text);
+    if (/captions?|subtitles?/.test(text))
+      captions = !/(no|remove|without) (the )?(captions?|subtitles?)/.test(
+        text,
+      );
+    if (/fade/.test(text)) fade = !/no fade/.test(text);
+    if (/reverse (the )?(clip )?order/.test(text)) reverse = true;
+    if (/original order/.test(text)) reverse = false;
+    title =
+      prompt.match(
+        /(?:title|text)(?:\s+(?:saying|reading|called))?[:\s]+["“]([^"”]{1,80})["”]/i,
+      )?.[1] ?? title;
+    if (/remove (the )?title|no title/.test(text)) title = "";
+  }
+  return {
+    style,
+    aspect,
+    limit,
+    speed,
+    removePauses,
+    mute,
+    clean,
+    captions,
+    fade,
+    reverse,
+    title,
+  };
+}
+export type Plan = ReturnType<typeof planEdits>;

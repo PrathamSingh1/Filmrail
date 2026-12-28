@@ -1,0 +1,233 @@
+import { access } from "node:fs/promises";
+import { db } from "../lib/db.js";
+import { file, probeVideo } from "../lib/media.js";
+import { performSteps, streams, updateRun } from "../repository/history.js";
+import type { Asset, Run } from "../generated/prisma/client.js";
+import type { Instruction } from "../validation/input.js";
+import { planEdits, predictStyle, type Plan } from "./planner.js";
+import { buildTimeline, renderVideo, type Clip } from "./render.js";
+import { transcribe } from "./captions.js";
+
+async function edit(
+  run: Run,
+  assets: Asset[],
+  reference: Asset | undefined,
+  signal: AbortSignal,
+) {
+  const subtitled = new Set<string>();
+  const audio = assets.filter((a) => a.hasAudio);
+  let plan: Plan;
+  let clips: Clip[];
+  return performSteps(run, signal, [
+    [
+      "LOOK",
+      "Checking source footage",
+      async () => {
+        for (const asset of assets) await access(file(asset.id));
+        return assets
+          .map(
+            (a) =>
+              a.name +
+              " · " +
+              a.width +
+              "×" +
+              a.height +
+              " · " +
+              a.duration.toFixed(1) +
+              "s",
+          )
+          .join("\n");
+      },
+    ],
+    [
+      "LOOK",
+      "Reading reference video",
+      async () => {
+        await access(file(reference!.id));
+        return (
+          "Using " +
+          reference!.width +
+          "×" +
+          reference!.height +
+          " framing and up to " +
+          reference!.duration.toFixed(1) +
+          "s to match the reference."
+        );
+      },
+      () => (reference ? undefined : "No reference attached."),
+    ],
+    [
+      "PLAN",
+      "Interpreting the edit",
+      async () => {
+        const previous = await db.run.findMany({
+          where: { projectId: run.projectId, status: { not: "failed" } },
+          orderBy: { startedAt: "asc" },
+          select: { prompt: true },
+        });
+        const prompts = previous.map((p) => p.prompt);
+        const style = await predictStyle(
+          prompts.join(" "),
+          run.model as Instruction["model"],
+        );
+        plan = planEdits(prompts, style, reference);
+        return (
+          run.model +
+          " suggested a " +
+          style +
+          " look. Applied your instructions at " +
+          plan.speed +
+          "× speed with " +
+          run.effort.toLowerCase() +
+          " render effort."
+        );
+      },
+    ],
+    [
+      "CUT",
+      "Selecting clip ranges",
+      async () => {
+        clips = await buildTimeline(assets, plan, signal);
+        return (
+          clips.length +
+          " ranges · " +
+          clips.reduce((n, c) => n + c.duration, 0).toFixed(1) +
+          "s total" +
+          (plan.removePauses
+            ? ". Scanned audio for gaps below −36 dB where available."
+            : ". Used source lengths within the duration limit.")
+        );
+      },
+    ],
+    [
+      "ADD",
+      "Arranging footage",
+      async () => {
+        await updateRun(run.id, { timeline: clips });
+        return (
+          (plan.reverse ? "Reversed clip order. " : "Kept attachment order. ") +
+          clips.length +
+          " segments on the timeline."
+        );
+      },
+    ],
+    [
+      "AUDIO",
+      "Preparing dialogue",
+      async () =>
+        plan.mute
+          ? "Muted the output."
+          : plan.clean
+            ? "Enabled noise reduction, high-pass filtering and level balancing."
+            : "Preserved source sound and synchronized it to the cut.",
+      () => (audio.length ? undefined : "No audio track in your footage."),
+    ],
+    [
+      "COLOR",
+      "Setting the grade",
+      async () =>
+        "Selected the " +
+        plan.style +
+        " color profile based on the edit instructions.",
+    ],
+    [
+      "MOTION",
+      "Preparing titles and captions",
+      async () => {
+        const notes = [];
+        if (plan.title) notes.push("Opening title “" + plan.title + "”");
+        if (plan.fade) notes.push("Fade in and out");
+        if (plan.captions) {
+          for (const asset of audio) {
+            if (await transcribe(asset.id, asset.duration, signal))
+              subtitled.add(asset.id);
+          }
+          notes.push(
+            subtitled.size
+              ? "English Whisper subtitles for " + subtitled.size + " clips"
+              : "No speech found to caption",
+          );
+        }
+        return notes.join(". ");
+      },
+      () =>
+        plan.title || plan.fade || plan.captions
+          ? undefined
+          : "No text or motion requested.",
+    ],
+    [
+      "EXPORT",
+      "Rendering a live preview",
+      async () => {
+        await renderVideo(run, assets, clips, plan, subtitled, true, signal);
+        signal.throwIfAborted();
+        await updateRun(run.id, { preview: true });
+        return "Encoded the opening segment at 480px for a quick review.";
+      },
+    ],
+    [
+      "EXPORT",
+      "Encoding and checking video",
+      async () => {
+        const output = await renderVideo(
+          run,
+          assets,
+          clips,
+          plan,
+          subtitled,
+          false,
+          signal,
+        );
+        const video = await probeVideo(output);
+        return (
+          "Verified MP4 · " +
+          video.width +
+          "×" +
+          video.height +
+          " · " +
+          video.duration.toFixed(1) +
+          "s."
+        );
+      },
+    ],
+  ]);
+}
+
+// Serialize handoffs so an interrupted render cannot publish over a revision.
+const workers = new Map<
+  string,
+  { controller: AbortController; done: Promise<void> }
+>();
+
+export async function startEdit(projectId: string, request: Instruction) {
+  const ids = request.referenceId
+    ? [...request.sourceIds, request.referenceId]
+    : request.sourceIds;
+  const rows = await db.asset.findMany({ where: { id: { in: ids } } });
+  if (!ids.every((id) => rows.some((a) => a.id === id))) return null;
+  const assets = request.sourceIds.map((id) => rows.find((a) => a.id === id)!);
+  const reference = rows.find((a) => a.id === request.referenceId);
+  const last = workers.get(projectId);
+  last?.controller.abort();
+  const controller = new AbortController();
+  const started = Promise.resolve(last?.done).then(async () => {
+    const [, run] = await db.$transaction([
+      db.project.update({
+        where: { id: projectId },
+        data: { updatedAt: new Date() },
+      }),
+      db.run.create({ data: { projectId, ...request } }),
+    ]);
+    streams.emit(projectId, { run });
+    return run;
+  });
+  const done = started
+    .then((run) => edit(run, assets, reference, controller.signal))
+    .catch(() => console.error("Worker stopped. Verify database connectivity."))
+    .finally(() => {
+      if (workers.get(projectId)?.controller === controller)
+        workers.delete(projectId);
+    });
+  workers.set(projectId, { controller, done });
+  return started;
+}

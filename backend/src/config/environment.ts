@@ -11,7 +11,8 @@ export function databaseUrl(direct = false) {
   if (direct && url.hostname.endsWith(".neon.tech")) {
     url.hostname = url.hostname.replace("-pooler.", ".");
   }
-  if (url.searchParams.get("sslmode") === "require") url.searchParams.set("sslmode", "verify-full");
+  if (url.searchParams.get("sslmode") === "require")
+    url.searchParams.set("sslmode", "verify-full");
   if (direct) url.searchParams.set("schema", schema);
   return url.toString();
 }

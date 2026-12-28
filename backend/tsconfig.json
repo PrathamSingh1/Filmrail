@@ -1,4 +1,14 @@
-{"compilerOptions":{
-  "module":"NodeNext", "moduleResolution":"NodeNext", "target":"ES2023", "outDir":"dist", "rootDir":".",
-  "strict":true, "esModuleInterop":true, "skipLibCheck":true,"types":["node"]
-}, "include":["src/**/*.ts","tests/**/*.ts","prisma.config.ts"]}
+{
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "ES2023",
+    "outDir": "dist",
+    "rootDir": ".",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts", "prisma.config.ts"]
+}
