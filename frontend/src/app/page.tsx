@@ -19,6 +19,7 @@ import { Conversation, Preview } from "../components/Editor";
 import { EditSettings } from "../components/EditSettings";
 import {
   api,
+  clock,
   activeModel,
   type Session,
   emptyDraft,
@@ -71,7 +72,9 @@ function Studio({
     toast.error(message, { id: "edit-error", duration: 6000 });
   };
   const [dragging, setDragging] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== "undefined" && window.innerWidth <= 900,
+  );
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<"reference" | "footage" | "library">("footage");
   const tab = tabs.find((t) => t.id === current)!;
@@ -112,7 +115,9 @@ function Studio({
   }, []);
   useEffect(() => {
     refresh();
-    setCollapsed(window.innerWidth <= 900);
+    const width = window.matchMedia("(max-width: 900px)");
+    const resize = () => setCollapsed(width.matches);
+    width.addEventListener("change", resize);
     const saved = localStorage.getItem(storageKey);
     if (saved)
       try {
@@ -125,6 +130,7 @@ function Studio({
         localStorage.removeItem(storageKey);
       }
     return () => {
+      width.removeEventListener("change", resize);
       toast.dismiss();
     };
   }, [refresh]);
@@ -436,6 +442,10 @@ function Studio({
               session={session}
               subtitles={() => setModal("subtitles")}
               data={data}
+              attached={[
+                ...(latest?.sourceIds ?? []),
+                ...draft.sources.map((a) => a.id),
+              ]}
               toggle={() => setCollapsed(true)}
               current={current}
               open={open}
@@ -552,8 +562,25 @@ function Studio({
             ) : (
               <section className="home">
                 <div className="center">
-                  <FilmStack />
-                  <h1>What are we editing?</h1>
+                  <FilmStack clips={draft.sources} />
+                  <h1>
+                    {draft.sources.length
+                      ? "How should we cut it?"
+                      : "What are we editing?"}
+                  </h1>
+                  {!!draft.sources.length && (
+                    <div className="clip-count" role="status">
+                      {draft.sources.length}{" "}
+                      {draft.sources.length === 1 ? "clip" : "clips"} ·{" "}
+                      {clock(
+                        draft.sources.reduce(
+                          (sum, asset) => sum + asset.duration,
+                          0,
+                        ),
+                      )}{" "}
+                      of footage
+                    </div>
+                  )}
                   {composer}
                 </div>
               </section>

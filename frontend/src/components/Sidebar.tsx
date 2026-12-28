@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   ChevronDown,
   ChevronRight,
   Clapperboard,
@@ -55,6 +56,7 @@ export function Logo() {
 }
 
 type Props = {
+  attached: string[];
   session: Session;
   subtitles: () => void;
   data: Workspace;
@@ -67,6 +69,7 @@ type Props = {
   modal: (value: Modal) => void;
 };
 export function Sidebar({
+  attached,
   session,
   subtitles,
   data,
@@ -208,16 +211,31 @@ export function Sidebar({
             {[...data.assets, ...samples].map((asset) => (
               <button
                 key={asset.id}
-                title={"Add " + asset.name}
+                title={
+                  (attached.includes(asset.id)
+                    ? "Already attached · "
+                    : "Add ") + asset.name
+                }
+                aria-disabled={attached.includes(asset.id)}
+                aria-label={
+                  (attached.includes(asset.id) ? "Attached " : "Add ") +
+                  asset.name
+                }
                 draggable
                 onDragStart={(e) => {
                   e.dataTransfer.setData("application/filmrail", asset.id);
                 }}
-                onClick={() => attach(asset)}
+                onClick={() => {
+                  if (!attached.includes(asset.id)) attach(asset);
+                }}
               >
                 <img src={poster(asset)} alt={asset.name} draggable={false} />
                 <time>{clock(asset.duration)}</time>
-                <Plus />
+                {attached.includes(asset.id) ? (
+                  <Check className="media-check" />
+                ) : (
+                  <Plus />
+                )}
               </button>
             ))}
           </div>

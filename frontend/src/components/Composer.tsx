@@ -104,15 +104,14 @@ const suggestions = [
   },
 ];
 
-export function FilmStack() {
+export function FilmStack({ clips }: { clips: Asset[] }) {
+  const frames = clips.length
+    ? clips.slice(0, 3)
+    : [samples[0], samples[1], samples[2]];
   return (
-    <div className="filmstack" aria-hidden>
-      {[samples[1], samples[0], samples[2]].map((asset, i) => (
-        <div
-          key={asset.id}
-          className={"frame frame" + i}
-          style={{ rotate: [-14, 0, 14][i] + "deg" }}
-        >
+    <div className="filmstack" data-count={frames.length} aria-hidden>
+      {frames.map((asset, i) => (
+        <div key={asset.id} className={"frame frame" + [1, 0, 2][i]}>
           <img src={poster(asset)} alt="" />
         </div>
       ))}
@@ -134,6 +133,11 @@ export function Composer({
 }: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  const attachments = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = attachments.current;
+    if (row) row.scrollLeft = row.scrollWidth;
+  }, [draft.sources.length, draft.reference?.id]);
   const [menu, setMenu] = useState<"model" | "effort" | null>(null);
   useEffect(() => {
     if (!menu) return;
@@ -243,7 +247,7 @@ export function Composer({
         }}
       >
         {(!compact || draft.sources.length > 0 || draft.reference) && (
-          <div className="attachments">
+          <div className="attachments" ref={attachments}>
             {draft.sources.map((asset) => attachment(asset))}
             {draft.reference && attachment(draft.reference, true)}
             {!compact && (

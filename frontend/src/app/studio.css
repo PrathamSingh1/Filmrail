@@ -312,6 +312,7 @@ kbd {
   background: none;
 }
 .project-row img {
+  flex: none;
   width: 36px;
   height: 26px;
   object-fit: cover;
@@ -348,7 +349,7 @@ kbd {
 }
 .media-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   padding: 0 4px;
 }
@@ -379,11 +380,36 @@ kbd {
   opacity: 0;
   color: white;
 }
-.media-grid button:hover img {
-  opacity: 0.65;
+@media (hover: hover) {
+  .media-grid button:hover img {
+    opacity: 0.65;
+  }
+  .media-grid button:hover svg {
+    opacity: 1;
+  }
 }
-.media-grid button:hover svg {
+.media-grid button:focus-visible svg {
   opacity: 1;
+}
+.media-grid button[aria-disabled="true"] {
+  cursor: default;
+  outline: 1px solid #e4e4e8;
+  outline-offset: -1px;
+}
+.media-grid .media-check {
+  opacity: 1;
+  top: 5px;
+  left: 5px;
+  width: 17px;
+  height: 17px;
+  background: #f2f2f3;
+  color: #101011;
+  stroke-width: 2;
+  padding: 3px;
+  border-radius: 50%;
+}
+.media-grid button[aria-disabled="true"]:active {
+  transform: none;
 }
 .workspace {
   height: 65px;
@@ -483,6 +509,7 @@ kbd {
   );
 }
 .center {
+  min-width: 0;
   width: min(720px, 100%);
   margin: auto;
   position: relative;
@@ -513,6 +540,17 @@ kbd {
   object-fit: cover;
   border-radius: 6px;
 }
+.frame0 {
+  rotate: -14deg;
+}
+.filmstack[data-count="2"] .frame1 {
+  left: 109px;
+  rotate: 6deg;
+}
+.filmstack[data-count="2"] .frame0 {
+  left: 30px;
+  rotate: -9deg;
+}
 .frame1 {
   width: 146px;
   height: 98px;
@@ -522,6 +560,7 @@ kbd {
   background: #313133;
 }
 .frame2 {
+  rotate: 14deg;
   left: auto;
   right: 4px;
 }
@@ -536,6 +575,13 @@ h1 {
   letter-spacing: -0.046em;
   margin-bottom: 31px;
   text-wrap: balance;
+}
+.clip-count {
+  text-align: center;
+  font: 11px var(--mono);
+  color: var(--muted);
+  margin: -23px 0 9px;
+  line-height: 14px;
 }
 .composer {
   position: relative;
@@ -560,6 +606,8 @@ h1 {
   align-items: center;
 }
 .attachments {
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
   gap: 9px;
   overflow-x: auto;
   min-height: 34px;
@@ -861,6 +909,9 @@ dialog select {
   }
   h1 {
     margin-bottom: 25px;
+  }
+  .clip-count {
+    margin: -19px 0 5px;
   }
   .composer {
     padding: 14px;
