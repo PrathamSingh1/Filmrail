@@ -52,7 +52,13 @@ export function matchLength(text: string) {
   return (
     /\b(?:match|same as|use) (?:the |my )?reference(?: video)?(?:'s)? (?:length|runtime|duration)\b|\bsame (?:length|duration) as (?:the |my )?reference\b/i.test(
       text,
-    ) && !/(?:don't|do not|never) (?:match|use)/i.test(text)
+    ) &&
+    !/(?:don't|do not|never|without|avoid) (?:match(?:ing)?|use|using)\b/i.test(
+      text,
+    ) &&
+    !/\b(?:not|without) (?:the |my )?reference (?:length|duration)\b/i.test(
+      text,
+    )
   );
 }
 export function changesTimeline(prompt: string) {

@@ -53,6 +53,11 @@ test("a style reference preserves the complete cut unless matching length is req
     planEdits(["match my reference duration"], "natural", ref).limit,
     3,
   );
+  assert.equal(
+    planEdits(["without matching the reference duration"], "natural", ref)
+      .limit,
+    Infinity,
+  );
   const options = editOptions.parse({});
   const prior = {
     id: "v1",

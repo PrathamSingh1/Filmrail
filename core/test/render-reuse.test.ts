@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { inspectStyle, timeScenes } from "../src/services/style.js";
+import { zones } from "../src/services/captions.js";
 import { applyStyle } from "../src/services/revision.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -168,3 +171,111 @@ test("all five graph skills produce distinct decoded frames on identical footage
   assert.equal(sections.size, 5);
   assert.equal(frames.size, 5);
 });
+
+test(
+  "a new reference rebuilds the picture while preserving audio and the complete cut",
+  {
+    skip:
+      !existsSync(".cache/models/selfie.tflite") ||
+      !existsSync(".cache/style-env"),
+  },
+  async (t) => {
+    await mkdir(mediaDir, { recursive: true });
+    const asset = {
+      id: randomUUID(),
+      ownerId: null,
+      name: "source",
+      duration: 2,
+      width: 160,
+      height: 90,
+      createdAt: new Date(),
+      hasAudio: true,
+    };
+    const ref = randomUUID(),
+      first = randomUUID(),
+      second = randomUUID(),
+      projectId = randomUUID();
+    t.after(async () => {
+      for (const id of [ref, first, second, asset.id])
+        for (const suffix of [".mp4", ".draft.mp4", ".draft.mp4.json"])
+          await rm(file(id, suffix), { force: true });
+    });
+    await runTool("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc2=s=160x90:r=24:d=2",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:duration=2",
+      "-c:v",
+      "libx264",
+      "-c:a",
+      "aac",
+      file(asset.id),
+    ]);
+    await runTool("ffmpeg", [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=white:s=320x180:d=1,drawbox=x=0:y=0:w=160:h=180:color=red:t=fill",
+      "-c:v",
+      "libx264",
+      file(ref),
+    ]);
+    const signal = new AbortController().signal;
+    const shots = await inspectStyle(
+      { id: ref, duration: 1 },
+      {
+        mode: "auto",
+        board: { count: 2, time: 0.5, x: 0, y: 0, width: 1, height: 1 },
+      },
+      signal,
+      () => {},
+    );
+    assert.deepEqual(
+      shots.map((s) => s.layout),
+      ["poster", "paper"],
+    );
+    const plan = planEdits([], "natural");
+    const render = (id: string, parentId?: string) =>
+      renderVideo(
+        {
+          id,
+          options: parentId ? { parentId } : {},
+          effort: "Low",
+          projectId: String(projectId),
+        } as Run,
+        [asset],
+        [{ assetId: asset.id, offset: 0, start: 0, duration: 2 }],
+        plan,
+        false,
+        true,
+        signal,
+        () => {},
+        new Map(),
+      );
+    const original = await render(first);
+    plan.composition = {
+      shots: timeScenes(shots, 2, 2, []),
+      motion: true,
+      zone: zones.original,
+      cues: [
+        { start: 0, end: 1, text: "First" },
+        { start: 1, end: 2, text: "Second" },
+      ],
+    };
+    const revised = await render(second, first);
+    assert.equal(revised.duration, original.duration);
+    assert.ok(revised.reuseAudio && !revised.reuseVideo);
+    assert.ok(
+      !existsSync(file(second, ".draft.mp4.base.mp4")) &&
+        !existsSync(file(second, ".draft.mp4.layers.mp4")),
+    );
+  },
+);

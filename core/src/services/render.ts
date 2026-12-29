@@ -55,7 +55,9 @@ export async function buildTimeline(
   const ordered = plan.reverse ? [...assets].reverse() : assets;
   if (plan.referenceCuts.length) {
     const shots = ordered.map((asset) => ({ asset, start: 0 }));
-    while (shots.length && offset < plan.limit && clips.length < 120) {
+    while (shots.length && offset < plan.limit) {
+      if (clips.length >= 120)
+        throw Error("More than 120 reference cuts. Use a shorter reference.");
       const shot = shots.shift()!;
       const end =
         plan.referenceCuts.find((time) => time > offset + 0.05) ?? plan.limit;

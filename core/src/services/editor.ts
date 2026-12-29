@@ -194,7 +194,9 @@ async function edit(
           saved &&
           ((options.stylePad &&
             run.prompt === "Apply the selected edit style.") ||
-            run.prompt === "Update the soundtrack.")
+            run.prompt === "Update the soundtrack." ||
+            run.prompt === "Apply the reference style." ||
+            run.prompt === "Remove the reference style.")
         ) {
           const { order, ...settings } = saved;
           Object.assign(plan, settings);
@@ -264,7 +266,17 @@ async function edit(
           !plan.broll &&
           shots.length <= 100
         )
-          plan.referenceCuts = shots.slice(1).map((s) => s.start);
+          plan.referenceCuts = timeScenes(
+            shots,
+            reference!.duration,
+            Math.min(
+              plan.limit,
+              assets.reduce((total, a) => total + a.duration / plan.speed, 0),
+            ),
+            [],
+          )
+            .slice(1)
+            .map((s) => s.start);
         if (shots.length) {
           const lastCaptionRequest = prompts.findLast((text) =>
             /captions?|subtitles?/i.test(text),
