@@ -175,6 +175,56 @@ async function edit(
       },
     ],
     [
+      "LOOK",
+      "Reading subtitles and transcribing dialogue",
+      async (report) => {
+        const result = await alignSubtitles(
+          clips,
+          plan.speed,
+          signal,
+          audio,
+          report,
+          plan.removeFillers && !options.ranges,
+        );
+        clips = result.clips;
+        words = result.words;
+        if (!words.length) {
+          const effects = [
+            plan.removeFillers && !options.ranges && "filler removal",
+            plan.captions && "captions",
+            plan.zoom === "impact" && "word-triggered zoom",
+          ].filter(Boolean);
+          plan.captions = false;
+          if (plan.zoom === "impact") plan.zoom = "off";
+          return {
+            skipped:
+              "No timed speech in the selected ranges. Continuing without " +
+              effects.join(" or ") +
+              ". You can import SRT or VTT in Media and retry.",
+          };
+        }
+        return (
+          words.length +
+          " word timings aligned to the cut. " +
+          (result.transcribed
+            ? "Used offline Whisper for " + result.transcribed + " source(s)."
+            : "Used existing subtitles.") +
+          (plan.removeFillers && !options.ranges
+            ? " Removed " + result.removed + " timed fillers."
+            : "") +
+          (result.missing
+            ? " Sources without timed speech: " + result.missing + "."
+            : "")
+        );
+      },
+      () =>
+        plan.captions ||
+        plan.zoom === "impact" ||
+        (plan.removeFillers && !options.ranges)
+          ? undefined
+          : "Word timing not required.",
+    ],
+    [
       "ADD",
       "Arranging footage",
       async () => {
@@ -198,48 +248,6 @@ async function edit(
             : " segments on the timeline.")
         );
       },
-    ],
-    [
-      "LOOK",
-      "Reading subtitles and transcribing dialogue",
-      async (report) => {
-        const result = await alignSubtitles(
-          clips,
-          plan.speed,
-          signal,
-          audio,
-          report,
-        );
-        words = result.words;
-        if (!words.length) {
-          const effects = [
-            plan.captions && "captions",
-            plan.zoom === "impact" && "word-triggered zoom",
-          ].filter(Boolean);
-          plan.captions = false;
-          if (plan.zoom === "impact") plan.zoom = "off";
-          return {
-            skipped:
-              "No timed speech in the selected ranges. Continuing without " +
-              effects.join(" or ") +
-              ". You can import SRT or VTT in Media and retry.",
-          };
-        }
-        return (
-          words.length +
-          " word timings aligned to the cut. " +
-          (result.transcribed
-            ? "Used offline Whisper for " + result.transcribed + " source(s)."
-            : "Used existing subtitles.") +
-          (result.missing
-            ? " Sources without timed speech: " + result.missing + "."
-            : "")
-        );
-      },
-      () =>
-        plan.captions || plan.zoom === "impact"
-          ? undefined
-          : "Word timing not required.",
     ],
     [
       "ADD",

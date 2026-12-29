@@ -46,7 +46,7 @@ export function mapDialogue(
     for (const word of transcripts.get(clip.assetId) ?? []) {
       const start = Math.max(0, (word.start - clip.start) / speed);
       const end = Math.min(clip.duration, (word.end - clip.start) / speed);
-      if (end <= start) continue;
+      if (end - start < 0.001) continue;
       const cue = {
         text: word.text,
         start: clip.offset + start,

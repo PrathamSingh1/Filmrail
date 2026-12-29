@@ -109,16 +109,53 @@ export async function readSourceWords(
   return [];
 }
 
+// Use precise source word boundaries only. Imported cue times divide a
+// sentence evenly, which is too imprecise for deleting audio.
+export function cutFillers(
+  clips: Clip[],
+  speed: number,
+  speech: Map<string, Word[]>,
+) {
+  const result: Clip[] = [];
+  let removed = 0,
+    offset = 0;
+  for (const clip of clips) {
+    let start = clip.start;
+    const end = start + clip.duration * speed;
+    const append = (until: number) => {
+      const duration = (until - start) / speed;
+      result.push({ assetId: clip.assetId, start, duration, offset });
+      offset += duration;
+    };
+    for (const word of speech.get(clip.assetId) ?? []) {
+      if (removed + clips.length >= 120 || word.start >= end) break;
+      if (!/^(?:uh+|um+|erm+|uhm+)[,.!?]*$/i.test(word.text)) continue;
+      if (word.end - word.start < 0.08 || word.end - word.start > 0.8) continue;
+      if (word.end <= start || end - word.end < 0.15 * speed) continue;
+      // Silence trimming may have already removed the start of this filler.
+      if (word.start > start) {
+        if (word.start - start < 0.15 * speed) continue;
+        append(word.start);
+      }
+      start = word.end;
+      removed++;
+    }
+    append(end);
+  }
+  return { clips: result, removed };
+}
+
 export async function alignSubtitles(
   clips: Clip[],
   speed: number,
   signal: AbortSignal,
   audio: { id: string; duration: number }[] = [],
   report: (percent: number) => void = () => {},
+  removeFillers = false,
 ) {
   const sources = new Set(clips.map((c) => c.assetId));
   const transcripts = new Map<string, Word[]>();
-  let transcribed = 0;
+  const speech = new Map<string, Word[]>();
   let checked = 0;
   for (const id of sources) {
     try {
@@ -136,7 +173,7 @@ export async function alignSubtitles(
         );
         if (words.length) {
           transcripts.set(id, words);
-          transcribed++;
+          speech.set(id, words);
         }
       } catch {
         signal.throwIfAborted();
@@ -148,10 +185,14 @@ export async function alignSubtitles(
     checked++;
   }
   signal.throwIfAborted();
+  const edit = removeFillers
+    ? cutFillers(clips, speed, speech)
+    : { clips, removed: 0 };
   return {
-    words: mapDialogue(clips, speed, transcripts),
+    ...edit,
+    words: mapDialogue(edit.clips, speed, transcripts),
     missing: sources.size - transcripts.size,
-    transcribed,
+    transcribed: speech.size,
   };
 }
 

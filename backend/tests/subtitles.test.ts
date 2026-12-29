@@ -8,6 +8,7 @@ import { file, runTool } from "../src/lib/media.js";
 import { captionCues, parseSubtitles } from "../src/service/captions.js";
 import {
   alignSubtitles,
+  cutFillers,
   formatSrt,
   readSourceWords,
 } from "../src/service/subtitles.js";
@@ -51,6 +52,8 @@ test("source subtitles are extracted locally, retimed, and optional", async (t) 
   ]);
   const clip = { assetId: plain, start: 0, offset: 0, duration: 2 };
   assert.deepEqual(await alignSubtitles([clip], 1, signal), {
+    clips: [clip],
+    removed: 0,
     words: [],
     missing: 1,
     transcribed: 0,
@@ -88,4 +91,35 @@ test("source subtitles are extracted locally, retimed, and optional", async (t) 
   await assert.rejects(alignSubtitles([clip], 1, AbortSignal.abort()), {
     name: "AbortError",
   });
+});
+
+test("filler cuts preserve useful words and move later clips on the retimed timeline", () => {
+  const clip = { assetId: "clip", start: 1, offset: 0, duration: 2 };
+  const speech = new Map([
+    [
+      "clip",
+      [
+        { text: "uh,", start: 2, end: 2.5 },
+        { text: "like", start: 3, end: 3.2 },
+        { text: "um", start: 4.95, end: 5.05 },
+      ],
+    ],
+  ]);
+  const edit = cutFillers(
+    [clip, { ...clip, assetId: "next", offset: 2 }],
+    2,
+    speech,
+  );
+  assert.equal(edit.removed, 1);
+  const clipped = cutFillers([{ ...clip, start: 2.1, duration: 1 }], 2, speech);
+  assert.equal(clipped.clips[0].start, 2.5);
+  assert.equal(clipped.clips[0].offset, 0);
+  assert.deepEqual(
+    edit.clips.map((c) => [c.start, c.duration, c.offset]),
+    [
+      [1, 0.5, 0],
+      [2.5, 1.25, 0.5],
+      [1, 2, 1.75],
+    ],
+  );
 });

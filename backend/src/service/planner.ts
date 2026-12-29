@@ -11,6 +11,7 @@ export function planEdits(
   let matchReference = !!reference;
   let platform: Platform = "original";
   let captionWords: 1 | 2 = 2;
+  let removeFillers = false;
   let uppercase = false,
     sfPro = false;
   let zoom: Zoom = "off",
@@ -29,6 +30,18 @@ export function planEdits(
   let sfx = false;
   for (const prompt of prompts) {
     const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
+    if (/\bfillers?\b/.test(text)) {
+      if (
+        /\b(keep|preserve|retain|don't remove|do not remove)\b[^.\n]*\bfillers?\b/.test(
+          text,
+        )
+      )
+        removeFillers = false;
+      else if (
+        /\b(remove|cut|trim|delete|drop)\b[^.\n]*\bfillers?\b/.test(text)
+      )
+        removeFillers = true;
+    }
     if (/\bsfx\b|sound effects?|whoosh/.test(text))
       sfx =
         !/(remove|no|disable|without) (the )?(sfx|sound effects?|whoosh)/.test(
@@ -143,6 +156,7 @@ export function planEdits(
     limit,
     speed,
     removePauses,
+    removeFillers,
     mute,
     clean,
     captions,
