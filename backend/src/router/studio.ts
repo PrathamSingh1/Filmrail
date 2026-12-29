@@ -1,3 +1,6 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { access } from "node:fs/promises";
 import { requireAccount, isConnected } from "./account.js";
 import { z } from "zod";
 import { parseSubtitles } from "../service/captions.js";
@@ -100,6 +103,26 @@ studio.patch("/projects/:id", async (req, res) => {
   );
 });
 studio.post("/assets", upload.single("video"), importVideo);
+studio.post("/media/:id/reveal", async (req, res) => {
+  const key = id.parse(req.params.id);
+  const run = await db.run.findUnique({
+    where: { id: key, status: "completed" },
+  });
+  if (!run) return res.sendStatus(404);
+  const path = file(key);
+  await access(path);
+  if (process.platform === "win32") {
+    // Explorer may return status 1 when handing off to an existing window.
+    await promisify(execFile)("explorer.exe", ["/select,", path]).catch(
+      (error) => {
+        if (error.code !== 1) throw error;
+      },
+    );
+  } else if (process.platform === "darwin")
+    await promisify(execFile)("open", ["-R", path]);
+  else await promisify(execFile)("xdg-open", [mediaDir]);
+  res.json({ opened: true });
+});
 studio.get("/media/:id/:kind", async (req, res) => {
   const key = id.parse(req.params.id);
   const kind = req.params.kind;
