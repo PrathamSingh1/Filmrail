@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { readFile, access } from "node:fs/promises";
+import { editOptions } from "../validation/input.js";
 import { writeFile } from "node:fs/promises";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import {
@@ -132,7 +135,9 @@ export async function renderVideo(
   const width = Math.max(2, Math.round((size * Math.min(1, ratio)) / 2) * 2);
   const height = Math.max(2, Math.round(size / Math.max(1, ratio) / 2) * 2);
   const args: string[] = [];
-  const filters: string[] = [];
+  const pictureFilters: string[] = [];
+  const soundFilters: string[] = [];
+  const options = editOptions.parse(run.options ?? {});
   const inputs: string[] = [];
   const total = timelineDuration(clips);
   const length = preview ? Math.min(total, 8) : total;
@@ -179,7 +184,7 @@ export async function renderVideo(
       "tpad=stop_mode=clone:stop=1",
       "trim=end_frame=" + frames,
     );
-    filters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
+    pictureFilters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
     const sound =
       asset.hasAudio && !plan.mute
         ? "[" +
@@ -189,11 +194,23 @@ export async function renderVideo(
           (plan.clean ? ",highpass=f=80,afftdn,dynaudnorm" : "") +
           ",apad"
         : "anullsrc=r=48000:cl=stereo";
-    filters.push(sound + ",atrim=end_sample=" + frames * 2000 + "[a" + i + "]");
+    soundFilters.push(
+      sound + ",atrim=end_sample=" + frames * 2000 + "[a" + i + "]",
+    );
     inputs.push("[v" + i + "][a" + i + "]");
   }
-  filters.push(
-    inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
+  const sourceArgs = [...args];
+  pictureFilters.push(
+    inputs.map((_, i) => "[v" + i + "]").join("") +
+      "concat=n=" +
+      inputs.length +
+      ":v=1:a=0[cut]",
+  );
+  soundFilters.push(
+    inputs.map((_, i) => "[a" + i + "]").join("") +
+      "concat=n=" +
+      inputs.length +
+      ":v=0:a=1[audio]",
   );
   let picture = "[cut]";
   for (const [index, insert] of plan.inserts.entries()) {
@@ -202,7 +219,7 @@ export async function renderVideo(
     const label = "insert" + index;
     const source = assets.find((a) => a.id === insert.id)!;
     const inputIndex = inputs.length + index;
-    filters.push(
+    pictureFilters.push(
       "[" +
         inputIndex +
         ":v]" +
@@ -224,7 +241,7 @@ export async function renderVideo(
         "]",
     );
     const next = "[layer" + index + "]";
-    filters.push(
+    pictureFilters.push(
       picture +
         "[" +
         label +
@@ -275,15 +292,31 @@ export async function renderVideo(
       "fade=in:d=0.35",
       "fade=out:st=" + Math.max(0, length - 0.35) + ":d=0.35",
     );
-  filters.push(picture + effects.join(",") + "[video]");
+  pictureFilters.push(picture + effects.join(",") + "[video]");
+  const soundtrack = plan.mute ? undefined : options.soundtrackId;
+  const videoInputs = args.filter((arg) => arg === "-i").length;
+  if (soundtrack) {
+    args.push("-stream_loop", "-1", ...input(file(soundtrack)));
+    soundFilters.push(
+      "[audio]asplit=2[dialogue][key]",
+      "[" +
+        videoInputs +
+        ":a]aresample=48000,aformat=channel_layouts=stereo,asetpts=PTS-STARTPTS,atrim=duration=" +
+        length +
+        ",volume=0.23[bed]",
+      "[bed][key]sidechaincompress=threshold=0.025:ratio=8:attack=12:release=380[ducked]",
+      "[dialogue][ducked]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=0:latency=1[scored]",
+    );
+  }
+  const track = soundtrack ? "[scored]" : "[audio]";
   const accents = transitionTimes(plan, clips).filter((t) => t < length);
   for (const [i, time] of accents.entries()) {
     if (cue?.kind === "shutter") {
-      filters.push(shutterFilter(time) + "[swish" + i + "]");
+      soundFilters.push(shutterFilter(time) + "[swish" + i + "]");
       continue;
     }
     const delay = Math.max(0, Math.round((time - 0.09) * 1000));
-    filters.push(
+    soundFilters.push(
       "anoisesrc=color=pink:duration=0.32:amplitude=0.38:sample_rate=48000:seed=" +
         (i + 1) +
         ",highpass=f=260,lowpass=f=3400,afade=t=in:d=0.09,afade=t=out:st=0.09:d=0.23,adelay=" +
@@ -294,8 +327,8 @@ export async function renderVideo(
     );
   }
   if (accents.length) {
-    filters.push(
-      "[audio]" +
+    soundFilters.push(
+      track +
         accents.map((_, i) => "[swish" + i + "]").join("") +
         "amix=inputs=" +
         (accents.length + 1) +
@@ -303,6 +336,44 @@ export async function renderVideo(
     );
   }
   const path = file(run.id, preview ? ".draft.mp4" : ".mp4");
+  // Only reuse streams from a validated parent. Include generated ASS text, not just its path.
+  const digest = (value: unknown) =>
+    createHash("sha256").update(JSON.stringify(value)).digest("hex");
+  const suffix = preview ? ".draft.mp4" : ".mp4";
+  const keys = {
+    picture: digest([
+      run.projectId,
+      run.effort,
+      preview,
+      args.slice(0, soundtrack ? -input("").length - 2 : undefined),
+      pictureFilters.join(";").replaceAll(run.id, "<run>"),
+      plan.title,
+      hasCaptions ? await readFile(file(run.id, ".ass"), "utf8") : null,
+    ]),
+    audio: digest([run.projectId, sourceArgs, soundFilters, soundtrack]),
+  };
+  const parent = options.parentId;
+  let reuseVideo = false,
+    reuseAudio = false;
+  if (parent) {
+    try {
+      await access(file(parent, suffix));
+      const prior = JSON.parse(
+        await readFile(file(parent, suffix + ".json"), "utf8"),
+      );
+      reuseVideo = prior.picture === keys.picture;
+      reuseAudio = prior.audio === keys.audio;
+    } catch {
+      /* Versions before stream caching require a full encode. */
+    }
+  }
+  const filters = [
+    ...(reuseVideo ? [] : pictureFilters),
+    ...(reuseAudio ? [] : soundFilters),
+  ];
+  const parentInput = args.filter((arg) => arg === "-i").length;
+  if (parent && (reuseAudio || reuseVideo))
+    args.push(...input(file(parent, suffix)));
   let pending = "";
   await runTool(
     "ffmpeg",
@@ -315,22 +386,25 @@ export async function renderVideo(
       "-stats_period",
       "0.5",
       ...args,
-      "-filter_complex",
-      filters.join(";"),
+      ...(filters.length ? ["-filter_complex", filters.join(";")] : []),
       "-map",
-      "[video]",
+      reuseVideo ? parentInput + ":v:0" : "[video]",
       "-map",
-      accents.length ? "[mix]" : "[audio]",
+      reuseAudio ? parentInput + ":a:0" : accents.length ? "[mix]" : track,
       "-c:v",
-      "libx264",
-      "-preset",
-      preview ? "ultrafast" : "veryfast",
-      "-threads",
-      "4",
-      "-crf",
-      run.effort === "High" ? "18" : "22",
+      ...(reuseVideo
+        ? ["copy"]
+        : [
+            "libx264",
+            "-preset",
+            preview ? "ultrafast" : "veryfast",
+            "-threads",
+            "4",
+            "-crf",
+            run.effort === "High" ? "18" : "22",
+          ]),
       "-c:a",
-      "aac",
+      reuseAudio ? "copy" : "aac",
       "-movflags",
       "+faststart",
       path,
@@ -347,5 +421,33 @@ export async function renderVideo(
       }
     },
   );
-  return probeVideo(path, { width, height, duration: length }, signal);
+  const video = await probeVideo(
+    path,
+    { width, height, duration: length },
+    signal,
+  );
+  let warning = "";
+  if (!preview) {
+    const { log } = await runTool(
+      "ffmpeg",
+      [
+        "-v",
+        "info",
+        "-xerror",
+        ...input(path),
+        "-af",
+        "volumedetect",
+        "-f",
+        "null",
+        "-",
+      ],
+      signal,
+    );
+    const peak = Number(log.match(/max_volume: ([-.\d]+)/)?.[1]);
+    if (peak < -75 && !plan.mute)
+      warning = " The final mix is silent or very quiet.";
+  }
+  if (run.projectId)
+    await writeFile(path + ".json", JSON.stringify(keys), { signal });
+  return { ...video, warning, reuseAudio, reuseVideo };
 }

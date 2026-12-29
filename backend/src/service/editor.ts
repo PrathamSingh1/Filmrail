@@ -406,12 +406,15 @@ async function edit(
       "AUDIO",
       "Preparing dialogue",
       async () =>
-        plan.mute
-          ? "Muted the output."
-          : plan.clean
-            ? "Enabled noise reduction, high-pass filtering and level balancing."
-            : "Preserved source sound and synchronized it to the cut.",
+        options.soundtrackId && !plan.mute
+          ? "Mixing the selected soundtrack below speech with automatic ducking."
+          : plan.mute
+            ? "Muted the output."
+            : plan.clean
+              ? "Enabled noise reduction, high-pass filtering and level balancing."
+              : "Preserved source sound and synchronized it to the cut.",
       () =>
+        options.soundtrackId ||
         audio.some((a) => clips.some((c) => c.assetId === a.id))
           ? undefined
           : "No audio track in your footage.",
@@ -591,7 +594,10 @@ async function edit(
           video.height +
           " · " +
           video.duration.toFixed(1) +
-          "s."
+          "s. Decoded both streams." +
+          (video.reuseVideo ? " Reused video." : "") +
+          (video.reuseAudio ? " Reused audio." : "") +
+          video.warning
         );
       },
     ],
