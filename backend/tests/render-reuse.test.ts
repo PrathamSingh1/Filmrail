@@ -1,3 +1,4 @@
+import { applyStyle } from "../src/service/revision.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
@@ -94,4 +95,76 @@ test("standalone audio can be a soundtrack but never a rendered video", async (t
   assert.equal(info.width, 0);
   assert.equal(info.hasAudio, true);
   await assert.rejects(probeVideo(audio));
+});
+test("all five graph skills produce distinct decoded frames on identical footage", async (t) => {
+  await mkdir(mediaDir, { recursive: true });
+  const id = randomUUID(),
+    run = { id: randomUUID(), effort: "Low" } as Run;
+  t.after(async () => {
+    await rm(file(id), { force: true });
+    await rm(file(run.id, ".draft.mp4"), { force: true });
+  });
+  await runTool("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=s=320x180:d=2:r=24",
+    "-c:v",
+    "libx264",
+    file(id),
+  ]);
+  const asset = {
+    id,
+    ownerId: null,
+    name: "test",
+    width: 320,
+    height: 180,
+    duration: 2,
+    createdAt: new Date(),
+    hasAudio: false,
+  };
+  const frames = new Set<string>(),
+    sections = new Set<string>();
+  for (const [pace, effects] of [
+    [0.92, 0.71],
+    [0.1, 0.9],
+    [0.5, 0.5],
+    [0.8, 0.2],
+    [0.1, 0.2],
+  ]) {
+    const plan = planEdits([], "natural");
+    sections.add(await applyStyle(plan, { pace, effects }));
+    await renderVideo(
+      run,
+      [asset],
+      [{ assetId: id, start: 0, offset: 0, duration: 2 }],
+      plan,
+      false,
+      true,
+      new AbortController().signal,
+      () => {},
+      new Map(),
+    );
+    const { output } = await runTool("ffmpeg", [
+      "-v",
+      "error",
+      "-ss",
+      "1",
+      "-i",
+      file(run.id, ".draft.mp4"),
+      "-frames:v",
+      "1",
+      "-vf",
+      "scale=64:36",
+      "-f",
+      "rawvideo",
+      "-",
+    ]);
+    assert.ok(output.length);
+    frames.add(output.toString("base64"));
+  }
+  assert.equal(sections.size, 5);
+  assert.equal(frames.size, 5);
 });

@@ -40,6 +40,7 @@ async function edit(
   let plan: Plan;
   let cutawayOrder: number[] = [];
   let tags: string[][] = [];
+  let section: string | undefined;
   let appliedStyle: Instruction["options"]["stylePad"];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
@@ -201,7 +202,8 @@ async function edit(
           plan.removeFillers = false;
         }
         if (options.ranges) plan.broll = false;
-        if (options.stylePad) applyStyle(plan, options.stylePad);
+        if (options.stylePad)
+          section = await applyStyle(plan, options.stylePad);
         else if (appliedStyle) plan.matchReference = false;
         if (options.brand) {
           plan.sfPro = options.brand.font === "SF Pro Display";
@@ -250,6 +252,16 @@ async function edit(
           plan.captionWords = options.captions === "one" ? 1 : 2;
         }
         return (
+          (section
+            ? section +
+              " skill · " +
+              plan.zoom +
+              " zoom · " +
+              plan.zoomPercent +
+              "% · " +
+              plan.cycleSeconds +
+              "s cycle. "
+            : "") +
           run.model +
           " · " +
           plan.style +
@@ -380,6 +392,7 @@ async function edit(
           options: {
             ...options,
             appliedStyle,
+            section,
             tags,
             captionWords: plan.captionWords,
             focus: plan.focus,

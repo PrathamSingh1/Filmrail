@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import type { Instruction } from "../validation/input.js";
 import type { Plan } from "./planner.js";
 
@@ -21,20 +23,64 @@ export function editHistory<T extends { id: string; options: unknown }>(
   throw Error("The selected parent version is unavailable.");
 }
 
-export function applyStyle(
+const profile = z
+  .strictObject({
+    grade: z.enum(["natural", "cinematic", "warm", "cool", "mono"]),
+    min: z.number().min(0).max(35),
+    max: z.number().min(0).max(35),
+    cycle: z.number().min(2).max(30),
+    fade: z.boolean(),
+    sfx: z.boolean(),
+    words: z.union([z.literal(1), z.literal(2)]),
+    clean: z.boolean(),
+  })
+  .refine((p) => p.min <= p.max);
+
+export async function applyStyle(
   plan: Plan,
   { pace, effects }: NonNullable<Options["stylePad"]>,
 ) {
-  // Pacing changes the rhythm of camera moves and inserts, never the duration of speech.
-  plan.cycleSeconds = Number((13 - pace * 10).toFixed(2));
-  plan.zoomPercent = Math.round(3 + effects * 27);
-  plan.zoom = effects < 0.05 ? "off" : "cycle";
+  const section =
+    Math.abs(pace - 0.5) < 0.12 && Math.abs(effects - 0.5) < 0.12
+      ? "balanced"
+      : effects > 0.5
+        ? pace > 0.5
+          ? "hype"
+          : "cinematic"
+        : pace > 0.5
+          ? "jump-cut-vlog"
+          : "podcast";
+  const path = "style-skills/" + section + "/SKILL.md";
+  let skill: z.infer<typeof profile>;
+  try {
+    const text = await readFile(path, "utf8");
+    skill = profile.parse(JSON.parse(text.split("```json")[1].split("```")[0]));
+  } catch {
+    throw Error(
+      "Check the editing settings in backend/" +
+        path +
+        ". The previous version is unchanged.",
+    );
+  }
+  const amount =
+    section === "balanced"
+      ? (effects - 0.38) / 0.24
+      : effects > 0.5
+        ? 2 * effects - 1
+        : 2 * effects;
+  plan.cycleSeconds = Number(
+    Math.min(30, skill.cycle + (1 - pace) * 4).toFixed(2),
+  );
+  const depth = skill.min + amount * (skill.max - skill.min);
+  plan.zoomPercent = Math.max(2, Math.round(depth));
+  plan.zoom = depth < 1 ? "off" : "cycle";
   plan.matchReference = false;
-  plan.style =
-    effects > 0.55 ? (pace > 0.55 ? "warm" : "cinematic") : "natural";
-  plan.fade = effects > 0.6 && pace < 0.45;
-  plan.sfx = effects > 0.65 && pace > 0.5;
-  plan.captionWords = pace > 0.62 ? 1 : 2;
+  plan.style = skill.grade;
+  plan.fade = skill.fade;
+  plan.sfx = skill.sfx;
+  plan.captionWords = skill.words;
+  plan.clean = skill.clean;
+  return section;
 }
 
 export function placeInserts(

@@ -20,14 +20,14 @@ test("branch follows its chosen parent including old linear versions", () => {
   );
   assert.throws(() => editHistory(rows.slice(2), "e"));
 });
-test("style changes rhythm without cutting dialogue or replacing timed shutter", () => {
+test("style changes rhythm without cutting dialogue or replacing timed shutter", async () => {
   const p = planEdits(["camera shutter at 0 sec"], "natural");
-  applyStyle(p, { pace: 1, effects: 1 });
+  await applyStyle(p, { pace: 1, effects: 1 });
   assert.equal(p.speed, 1);
   assert.equal(p.cycleSeconds, 3);
   assert.equal(p.zoomPercent, 30);
   assert.equal(p.effects.cue?.time, 0);
-  applyStyle(p, { pace: 0, effects: 0 });
+  await applyStyle(p, { pace: 0, effects: 0 });
   assert.equal(p.zoom, "off");
   assert.equal(
     editOptions.safeParse({ stylePad: { pace: 3, effects: 0 } }).success,
