@@ -25,7 +25,8 @@ import {
 import { cameraRequest, impactTimes } from "./motion.js";
 import { frameSources, type Framing } from "./framing.js";
 import { lookDistance, matchColor, sampleLook } from "./reference.js";
-import { captionCues, captionTrack, type Word } from "./captions.js";
+import { inspectStyle, timeScenes, type Shots } from "./style.js";
+import { zones, captionCues, captionTrack, type Word } from "./captions.js";
 import { alignSubtitles, formatSrt } from "./subtitles.js";
 
 async function edit(
@@ -43,6 +44,7 @@ async function edit(
   let section: string | undefined;
   let appliedStyle: Instruction["options"]["stylePad"];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
+  let shots: Shots = [];
   let clips: Clip[];
   let savedCut: ReturnType<typeof previousCut>;
   const framing: Framing = new Map();
@@ -54,6 +56,17 @@ async function edit(
           plan.inserts.some((i) => i.id === asset.id)),
     );
   const options = editOptions.parse(run.options ?? {});
+  const board = options.referenceStyle?.board;
+  const styleReference =
+    reference && board
+      ? {
+          ...reference,
+          width: (reference.width * board.width) / board.count,
+          height: reference.height * board.height,
+        }
+      : options.referenceStyle?.mode === "grade" && reference
+        ? { ...reference, width: 0 }
+        : reference;
   let words: Word[] = [];
   return performSteps(run, signal, [
     [
@@ -79,18 +92,24 @@ async function edit(
     [
       "LOOK",
       "Reading reference video",
-      async () => {
-        look = await sampleLook(reference!.id, signal);
+      async (report) => {
+        if (!board) look = await sampleLook(reference!.id, signal);
+        if (options.referenceStyle?.mode === "grade")
+          return "Sampled reference color only.";
+        shots = await inspectStyle(
+          reference!,
+          options.referenceStyle,
+          signal,
+          report,
+        );
         return (
-          "Found " +
-          look.cuts.length +
-          " scene transitions in the opening minute. Reference frame " +
-          reference!.width +
-          "×" +
-          reference!.height +
-          " · duration " +
-          reference!.duration.toFixed(1) +
-          "s."
+          shots.length +
+          (board
+            ? " storyboard panels at " + board.time.toFixed(2) + "s"
+            : " reference scenes") +
+          " · " +
+          [...new Set(shots.map((s) => s.layout))].join(", ") +
+          ". Using source footage and dialogue."
         );
       },
       () => (reference ? undefined : "No reference attached."),
@@ -121,7 +140,7 @@ async function edit(
           previous.filter((p) => p.status === "completed").reverse(),
           { ...run, options },
         );
-        const intended = planEdits(prompts, "natural", reference);
+        const intended = planEdits(prompts, "natural", styleReference);
         const platform =
           options.platform === "auto" ? intended.platform : options.platform;
         const rules = resolveSkills(
@@ -131,11 +150,11 @@ async function edit(
           run.prompt,
         );
         const directions = [...rules.lines, ...prompts];
-        plan = planEdits(directions, "natural", reference);
+        plan = planEdits(directions, "natural", styleReference);
         const priorPlan = planEdits(
           directions.slice(0, -1),
           "natural",
-          reference,
+          styleReference,
         );
         const saved =
           savedCut && previousDecision(savedCut.prior.options, priorPlan);
@@ -237,8 +256,55 @@ async function edit(
             (savedCut.prior.options as { focus?: unknown })?.focus,
           );
         }
-        if (look && !audio.length && assets.length > 1 && !plan.broll)
-          plan.referenceCuts = look.cuts;
+        if (
+          !board &&
+          shots.length &&
+          !audio.length &&
+          assets.length > 1 &&
+          !plan.broll &&
+          shots.length <= 100
+        )
+          plan.referenceCuts = shots.slice(1).map((s) => s.start);
+        if (shots.length) {
+          const lastCaptionRequest = prompts.findLast((text) =>
+            /captions?|subtitles?/i.test(text),
+          );
+          if (
+            (!lastCaptionRequest && shots.some((s) => s.typography)) ||
+            (lastCaptionRequest && intended.captions)
+          )
+            plan.captions = true;
+          if (
+            lastCaptionRequest &&
+            /(?:no|remove|without|disable) (?:the )?(?:captions?|subtitles?)/i.test(
+              lastCaptionRequest,
+            )
+          )
+            plan.captions = false;
+          plan.composition = {
+            shots,
+            grade: plan.matchReference,
+            cues: [],
+            motion:
+              options.zoom === "auto" &&
+              plan.zoom === "off" &&
+              !/no zoom|without zoom|disable zoom|remove (?:the )?zoom/i.test(
+                prompts.join(" "),
+              ),
+            brand:
+              options.brand ??
+              (plan.sfPro
+                ? {
+                    font: "SF Pro Display",
+                    color: "#ffffff",
+                    uppercase: plan.uppercase,
+                  }
+                : undefined),
+            zone: zones[
+              options.platform === "auto" ? plan.platform : options.platform
+            ],
+          };
+        }
         if (options.platform !== "auto") {
           plan.platform = options.platform;
           plan.aspect = options.platform === "original" ? 0 : 9 / 16;
@@ -391,6 +457,14 @@ async function edit(
         await updateRun(run.id, {
           options: {
             ...options,
+            referenceScenes: shots.length
+              ? shots.map(({ layout, start, base, accent }) => ({
+                  layout,
+                  start,
+                  base,
+                  accent,
+                }))
+              : undefined,
             appliedStyle,
             section,
             tags,
@@ -501,7 +575,10 @@ async function edit(
       "COLOR",
       "Setting the grade",
       async () => {
-        if (look && plan.matchReference) {
+        if (
+          look &&
+          (plan.matchReference || options.referenceStyle?.mode === "grade")
+        ) {
           plan.gradeFilter = matchColor(
             await sampleLook(assets[0].id, signal),
             look,
@@ -520,6 +597,26 @@ async function edit(
       "Timing captions and camera motion",
       async () => {
         const notes = [];
+        if (plan.composition) {
+          const span = board ? shots.length : reference!.duration;
+          plan.composition.shots = timeScenes(
+            shots,
+            span,
+            timelineDuration(clips),
+            plan.captions
+              ? captionCues(words, plan.captionWords, timelineDuration(clips))
+              : words,
+          );
+          notes.push(
+            "Mapped " +
+              plan.composition.shots.length +
+              " layouts across the cut. " +
+              plan.composition.shots
+                .slice(0, 10)
+                .map((s) => s.start.toFixed(2) + "s " + s.layout)
+                .join(" · "),
+          );
+        }
         if (plan.title) notes.push("Opening title “" + plan.title + "”");
         if (plan.fade) notes.push("Fade in and out");
         if (plan.effects.cue?.kind === "shutter" && plan.effects.release)
@@ -587,6 +684,7 @@ async function edit(
                 options.brand,
               ),
             );
+            if (plan.composition) plan.composition.cues = cues;
             hasCaptions = true;
             notes.push(
               cues.length +
@@ -602,6 +700,7 @@ async function edit(
         return notes.join("\n");
       },
       () =>
+        plan.composition ||
         plan.title ||
         plan.fade ||
         plan.captions ||

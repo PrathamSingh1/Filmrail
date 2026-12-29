@@ -9,6 +9,26 @@ export const projectEdit = named
 const unit = z.number().min(0).max(1);
 export const editOptions = z.object({
   parentId: id.optional(),
+  referenceStyle: z
+    .object({
+      mode: z.enum(["auto", "graphic", "footage", "grade"]),
+      board: z
+        .object({
+          time: z.number().min(0).max(3600),
+          count: z.number().int().min(1).max(12),
+          x: unit,
+          y: unit,
+          width: unit.min(0.05),
+          height: unit.min(0.05),
+        })
+        .refine(
+          (row) =>
+            row.x + row.width <= 1.000001 && row.y + row.height <= 1.000001,
+        )
+        .optional(),
+    })
+    .refine((style) => style.mode !== "grade" || !style.board)
+    .optional(),
   stylePad: z.object({ pace: unit, effects: unit }).optional(),
   brand: z
     .object({

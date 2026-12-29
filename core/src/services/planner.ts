@@ -1,6 +1,7 @@
 import type { Instruction } from "../validation/input.js";
 import { cameraRequest, type Zoom } from "./motion.js";
-import { requestedDuration } from "./timing.js";
+import type { Composition } from "./style.js";
+import { matchLength, requestedDuration } from "./timing.js";
 import { planEffects } from "./effects.js";
 type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
 export type Platform = "original" | "reels" | "shorts";
@@ -22,7 +23,7 @@ export function planEdits(
     cycleSeconds = 8,
     impactPhrase = "";
   let aspect = reference ? reference.width / reference.height : 0;
-  let limit = reference?.duration ?? Infinity;
+  let limit = Infinity;
   let speed = 1,
     removePauses = false,
     mute = false,
@@ -115,6 +116,7 @@ export function planEdits(
     )
       speed = 0.75;
     if (/normal speed/.test(text)) speed = 1;
+    if (reference && matchLength(text)) limit = reference.duration;
     limit = requestedDuration(text) ?? limit;
     if (/silence|pauses|dead air|quiet parts/.test(text))
       removePauses = !/keep (the )?(silence|pauses)/.test(text);
@@ -135,6 +137,7 @@ export function planEdits(
     if (/remove (the )?title|no title/.test(text)) title = "";
   }
   return {
+    composition: undefined as Composition | undefined,
     focus: undefined as Instruction["options"]["marks"],
     effects: planEffects(prompts),
     style,

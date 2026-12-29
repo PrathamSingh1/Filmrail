@@ -25,6 +25,8 @@ for (const path of [
   "core/style-skills",
   "core/analysis/analyze.py",
   "core/analysis/setup.py",
+  "core/analysis/style.py",
+  "core/analysis/compose.py",
   "core/prisma",
   "README.md",
 ]) {

@@ -48,8 +48,16 @@ export function requestedDuration(prompt: string) {
   }
 }
 
+export function matchLength(text: string) {
+  return (
+    /\b(?:match|same as|use) (?:the |my )?reference(?: video)?(?:'s)? (?:length|runtime|duration)\b|\bsame (?:length|duration) as (?:the |my )?reference\b/i.test(
+      text,
+    ) && !/(?:don't|do not|never) (?:match|use)/i.test(text)
+  );
+}
 export function changesTimeline(prompt: string) {
-  if (requestedDuration(prompt) !== undefined) return true;
+  if (matchLength(prompt) || requestedDuration(prompt) !== undefined)
+    return true;
   prompt = prompt.replace(/\bspeed up (?:the |my )?(?:camera|zoom)/gi, "");
   return /\b(?:silences?|pauses?|dead air|fillers?|reverse|reorder|reset to automatic cuts|b[ -]?roll|cutaways?|trim|shorten|speed up|slow motion|normal speed|playback speed|speed (?:of )?(?:the )?(?:clip|video|footage)|slow down (?:the )?(?:clip|video|footage)|\d+(?:\.\d+)?x speed)\b/i.test(
     prompt,
@@ -82,11 +90,7 @@ export function previousCut(
 ) {
   if (changesTimeline(current.prompt)) return;
   for (const prior of history) {
-    if (
-      prior.referenceId !== current.referenceId ||
-      prior.sourceIds.join() !== current.sourceIds.join()
-    )
-      return;
+    if (prior.sourceIds.join() !== current.sourceIds.join()) return;
     const options = editOptions.safeParse(prior.options ?? {});
     if (
       !options.success ||

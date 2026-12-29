@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFile, access } from "node:fs/promises";
+import { composite } from "./style.js";
+import { readFile, access, rm } from "node:fs/promises";
 import { editOptions } from "../validation/input.js";
 import { writeFile } from "node:fs/promises";
 import type { Asset, Run } from "../generated/prisma/client.js";
@@ -266,9 +267,11 @@ export async function renderVideo(
       plan.focus,
     ),
   ];
+  const finish: string[] = [];
+  const overlays = plan.composition ? finish : effects;
   const cue = plan.effects.cue;
   if (cue?.kind === "shutter" && plan.effects.flash) {
-    effects.push(
+    overlays.push(
       "eq=brightness='0.45*max(0,1-(t-" +
         cue.time +
         ")/0.14)':eval=frame:enable='between(t," +
@@ -278,17 +281,17 @@ export async function renderVideo(
         ")'",
     );
   }
-  if (hasCaptions) effects.push("ass=" + run.id + ".ass");
+  if (hasCaptions && !plan.composition) overlays.push("ass=" + run.id + ".ass");
   if (plan.title) {
     await writeFile(file(run.id, ".txt"), plan.title);
-    effects.push(
+    overlays.push(
       "drawtext=textfile=" +
         run.id +
         ".txt:expansion=none:fontsize=w/18:fontcolor=white:shadowx=2:shadowy=2:x=(w-tw)/2:y=(h-th)/2:alpha='min(1,t*4)*min(1,max(0,(3-t)*3))'",
     );
   }
   if (plan.fade)
-    effects.push(
+    overlays.push(
       "fade=in:d=0.35",
       "fade=out:st=" + Math.max(0, length - 0.35) + ":d=0.35",
     );
@@ -348,6 +351,11 @@ export async function renderVideo(
       args.slice(0, soundtrack ? -input("").length - 2 : undefined),
       pictureFilters.join(";").replaceAll(run.id, "<run>"),
       plan.title,
+      plan.composition,
+      plan.composition?.shots.some((s) => s.layout === "silhouette")
+        ? [soundFilters, soundtrack]
+        : undefined,
+      finish.join(",").replaceAll(run.id, "<run>"),
       hasCaptions ? await readFile(file(run.id, ".ass"), "utf8") : null,
     ]),
     audio: digest([run.projectId, sourceArgs, soundFilters, soundtrack]),
@@ -374,53 +382,113 @@ export async function renderVideo(
   const parentInput = args.filter((arg) => arg === "-i").length;
   if (parent && (reuseAudio || reuseVideo))
     args.push(...input(file(parent, suffix)));
-  let pending = "";
-  await runTool(
-    "ffmpeg",
-    [
-      "-y",
-      "-v",
-      "error",
-      "-progress",
-      "pipe:1",
-      "-stats_period",
-      "0.5",
-      ...args,
-      ...(filters.length ? ["-filter_complex", filters.join(";")] : []),
-      "-map",
-      reuseVideo ? parentInput + ":v:0" : "[video]",
-      "-map",
-      reuseAudio ? parentInput + ":a:0" : accents.length ? "[mix]" : track,
-      "-c:v",
-      ...(reuseVideo
-        ? ["copy"]
-        : [
-            "libx264",
-            "-preset",
-            preview ? "ultrafast" : "veryfast",
-            "-threads",
-            "4",
-            "-crf",
-            run.effort === "High" ? "18" : "22",
-          ]),
-      "-c:a",
-      reuseAudio ? "copy" : "aac",
-      "-movflags",
-      "+faststart",
-      path,
-    ],
-    signal,
-    (chunk) => {
-      const lines = (pending + chunk.toString()).split("\n");
-      pending = lines.pop()!;
-      for (const line of lines) {
-        if (!line.startsWith("out_time_us=")) continue;
-        const microseconds = Number(line.slice(12));
-        if (Number.isFinite(microseconds))
-          report(Math.min(99, Math.floor(microseconds / (length * 10000))));
-      }
-    },
-  );
+  const styled = !!plan.composition && !reuseVideo;
+  const base = path + ".base.mp4",
+    layers = path + ".layers.mp4";
+  const crf = run.effort === "High" ? "18" : "22";
+  try {
+    let pending = "";
+    await runTool(
+      "ffmpeg",
+      [
+        "-y",
+        "-v",
+        "error",
+        "-progress",
+        "pipe:1",
+        "-stats_period",
+        "0.5",
+        ...args,
+        ...(filters.length ? ["-filter_complex", filters.join(";")] : []),
+        "-map",
+        reuseVideo ? parentInput + ":v:0" : "[video]",
+        "-map",
+        reuseAudio ? parentInput + ":a:0" : accents.length ? "[mix]" : track,
+        "-c:v",
+        ...(reuseVideo
+          ? ["copy"]
+          : [
+              "libx264",
+              "-preset",
+              preview ? "ultrafast" : "veryfast",
+              "-threads",
+              "4",
+              "-crf",
+              styled ? "14" : crf,
+            ]),
+        "-c:a",
+        reuseAudio ? "copy" : "aac",
+        "-movflags",
+        "+faststart",
+        styled ? base : path,
+      ],
+      signal,
+      (chunk) => {
+        const lines = (pending + chunk.toString()).split("\n");
+        pending = lines.pop()!;
+        for (const line of lines) {
+          if (!line.startsWith("out_time_us=")) continue;
+          const microseconds = Number(line.slice(12));
+          if (Number.isFinite(microseconds))
+            report(
+              Math.min(
+                styled ? 25 : 99,
+                Math.floor(microseconds / (length * (styled ? 40000 : 10000))),
+              ),
+            );
+        }
+      },
+    );
+    if (styled && plan.composition) {
+      await composite(
+        plan.composition,
+        base,
+        layers,
+        total,
+        finish.length ? "14" : crf,
+        signal,
+        (p) => report(25 + Math.floor(p * 0.69)),
+      );
+      await runTool(
+        "ffmpeg",
+        [
+          "-y",
+          "-v",
+          "error",
+          ...input(layers),
+          ...input(base),
+          "-map",
+          "0:v:0",
+          "-map",
+          "1:a:0",
+          ...(finish.length
+            ? [
+                "-vf",
+                finish.join(","),
+                "-c:v",
+                "libx264",
+                "-preset",
+                "veryfast",
+                "-crf",
+                crf,
+              ]
+            : ["-c:v", "copy"]),
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          path,
+        ],
+        signal,
+      );
+      report(96);
+    }
+  } finally {
+    if (styled)
+      await Promise.all(
+        [base, layers].map((p) => rm(p, { force: true, maxRetries: 3 })),
+      );
+  }
   const video = await probeVideo(
     path,
     { width, height, duration: length },
