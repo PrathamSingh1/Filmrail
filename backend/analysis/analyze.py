@@ -54,6 +54,28 @@ def transcribe(source, duration):
     return words
 
 
+def subject_bounds(samples):
+    # Use the group when mouth movement is inconclusive or tracks cross.
+    group = [(min(f[0] for f in row), max(f[1] for f in row)) for row in samples]
+    if not samples or len(samples[0]) < 2 or len(samples) < 4 or any(
+            len(row) != len(samples[0]) for row in samples):
+        return group
+    scores = []
+    for track in zip(*samples):
+        if max(f[0] for f in track) - min(f[0] for f in track) > .12:
+            return group
+        changes = []
+        for a, b in zip(track, track[1:]):
+            delta = abs(a[2] - b[2])
+            # Subtract simultaneous motion around the nose and cheeks.
+            changes.append(float(delta[14:22, 6:18].mean() - delta[5:12, :].mean()))
+        scores.append(median(changes))
+    winner = max(range(len(scores)), key=scores.__getitem__)
+    if scores[winner] < max(4, sorted(scores)[-2] * 1.5):
+        return group
+    return [(row[winner][0], row[winner][1]) for row in samples]
+
+
 def detect_scenes(source, duration):
     import cv2
     import numpy as np
@@ -69,13 +91,14 @@ def detect_scenes(source, duration):
         if previous is None:
             origin = frame.time
         time = frame.time - origin
-        # Measure cuts at frame rate, but sample faces only three times a second.
+        # Detect cuts at frame rate and sample mouths more often in group shots.
         thumb = frame.reformat(width=64, height=36, format="gray").to_ndarray()
         if previous is None or cv2.absdiff(thumb, previous).mean() > 23:
             shots.append({"start": round(time, 5), "faces": []})
             last_sample = -1
         previous = thumb
-        if time - last_sample < 0.32:
+        rows = shots[-1]["faces"]
+        if time - last_sample < (0.14 if rows and len(rows[-1]) > 1 else 0.32):
             continue
         last_sample = time
         progress(time, duration)
@@ -91,14 +114,22 @@ def detect_scenes(source, duration):
             continue
         # Ignore small background faces. Keep comparable subjects together.
         prominent = [f for f in faces if f[2] >= max(faces[:, 2]) * 0.65]
-        left = max(0, min(f[0] for f in prominent) / width)
-        right = min(1, max(f[0] + f[2] for f in prominent) / width)
-        shots[-1]["faces"].append((float(left), float(right)))
+        row = []
+        for f in sorted(prominent, key=lambda f: f[0]):
+            x, y, w, h = map(int, f[:4])
+            face = image[max(0,y):max(0,y+h), max(0,x):max(0,x+w)]
+            if not face.size:
+                continue
+            patch = cv2.cvtColor(cv2.resize(face, (24, 24)), cv2.COLOR_BGR2GRAY).astype(np.float32)
+            row.append((max(0, x/width), min(1, (x+w)/width), patch))
+        if row:
+            if len(row) > 1 and time - shots[-1]["start"] >= 2:
+                shots.append({"start": round(time, 5), "faces": []})
+            shots[-1]["faces"].append(row)
 
     result = []
     for shot in shots:
-        faces = shot["faces"]
-        # A stable shot anchor avoids following every nod or hand gesture.
+        faces = subject_bounds(shot["faces"])
         center = median((l + r) / 2 for l, r in faces) if faces else None
         span = max((max(center - l, r - center) * 2 for l, r in faces), default=0)
         result.append(dict(start=shot["start"], center=center, span=span))

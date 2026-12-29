@@ -35,7 +35,10 @@ async function analyze<T>(
   report: (percent: number) => void,
 ): Promise<T> {
   signal.throwIfAborted();
-  const cache = file(source.id, "." + kind + ".json");
+  const cache = file(
+    source.id,
+    kind === "faces" ? ".faces-v2.json" : ".speech.json",
+  );
   try {
     return schema.parse(
       JSON.parse(await readFile(cache, { encoding: "utf8", signal })),

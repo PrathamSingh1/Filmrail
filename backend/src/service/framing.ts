@@ -36,7 +36,7 @@ export async function frameSources(
     detected +
     " of " +
     shots +
-    " shots. Kept a steady crop per shot and preserved the full frame when a safe crop was unavailable." +
+    " shot windows. Used relative mouth motion for group shots and preserved the full frame when a safe crop was unavailable." +
     (failed ? " Could not analyze " + failed + " sources." : "")
   );
 }
@@ -64,14 +64,16 @@ export function frameFilter(
   );
   // Bound FFmpeg expression size on rapid montages. Never cut out one
   // participant when several faces are too far apart for the portrait view.
-  if (
-    !shots.length ||
-    shots.length > 64 ||
-    shots.some((s) => s.center === null || s.span > visible * 1.1)
-  ) {
+  const unsafe = shots.filter(
+    (s) => s.center === null || s.span > visible * 1.1,
+  );
+  const mixed =
+    unsafe.length > 0 && unsafe.length < shots.length && shots.length <= 64;
+  let full = "";
+  if (!shots.length || shots.length > 64 || unsafe.length) {
     const bg = "bg" + index,
       fg = "fg" + index;
-    return (
+    full =
       "split=2[" +
       bg +
       "][" +
@@ -92,11 +94,11 @@ export function frameFilter(
       index +
       "][fit" +
       index +
-      "]overlay=(W-w)/2:(H-h)/2:shortest=1"
-    );
+      "]overlay=(W-w)/2:(H-h)/2:shortest=1";
+    if (!mixed) return full;
   }
   const x = shots.map((s) =>
-    Math.min(1 - visible / 2, Math.max(visible / 2, s.center!)),
+    Math.min(1 - visible / 2, Math.max(visible / 2, s.center ?? 0.5)),
   );
   let position = x[0].toFixed(5);
   for (let i = 1; i < shots.length; i++) {
@@ -108,5 +110,41 @@ export function frameFilter(
       (shots[i].start - start - 0.0001).toFixed(5) +
       ")";
   }
-  return cover + ":x='clip(iw*(" + position + ")-ow/2,0,iw-ow)'";
+  const crop = cover + ":x='clip(iw*(" + position + ")-ow/2,0,iw-ow)'";
+  if (!mixed) return crop;
+  const windows = unsafe
+    .map(
+      (s) =>
+        "between(t," +
+        Math.max(0, s.start - start) +
+        "," +
+        ((shots[shots.indexOf(s) + 1]?.start ?? start + length) - start) +
+        ")",
+    )
+    .join("+");
+  return (
+    "split=2[close" +
+    index +
+    "][wide" +
+    index +
+    "];[wide" +
+    index +
+    "]" +
+    full +
+    "[all" +
+    index +
+    "];[close" +
+    index +
+    "]" +
+    crop +
+    "[one" +
+    index +
+    "];[one" +
+    index +
+    "][all" +
+    index +
+    "]overlay=shortest=1:enable='" +
+    windows +
+    "'"
+  );
 }

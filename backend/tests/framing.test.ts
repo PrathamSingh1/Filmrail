@@ -59,3 +59,29 @@ test("keep the full source for uncertain or widely separated faces", async () =>
     "-",
   ]);
 });
+test("uncertain group shots do not force adjacent shots wide", async () => {
+  const mixed: Framing = new Map([
+    [
+      "source",
+      [
+        { start: 0, center: 0.2, span: 0.15 },
+        { start: 0.5, center: null, span: 0 },
+      ],
+    ],
+  ]);
+  const filter = frameFilter(asset, mixed, 90, 160, 0, 1, 1);
+  assert.match(filter, /between/);
+  await runTool("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "testsrc2=s=320x180:d=1",
+    "-vf",
+    filter,
+    "-f",
+    "null",
+    "-",
+  ]);
+});
