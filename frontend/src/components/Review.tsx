@@ -79,11 +79,13 @@ function Frames({ player }: { player: Player }) {
 }
 
 export function Review({
+  readOnly = false,
   player,
   marks,
   mark,
   children,
 }: {
+  readOnly?: boolean;
   player: Player;
   marks: Mark[];
   mark: (m: Mark) => void;
@@ -118,6 +120,7 @@ export function Review({
     events.forEach((e) => v.addEventListener(e, sync));
     sync();
     const keys = (e: KeyboardEvent) => {
+      if (readOnly) return;
       if (
         e.ctrlKey ||
         e.metaKey ||
@@ -136,7 +139,7 @@ export function Review({
       events.forEach((e) => v.removeEventListener(e, sync));
       window.removeEventListener("keydown", keys);
     };
-  }, [player]);
+  }, [player, readOnly]);
   function toggle() {
     const v = player.current!;
     if (v.paused) void v.play().catch(() => {});
@@ -151,6 +154,7 @@ export function Review({
     }
   }
   function add(m: Mark) {
+    if (readOnly) return;
     player.current?.pause();
     mark(m);
     setTool("Auto");
@@ -167,29 +171,33 @@ export function Review({
   }
   return (
     <div className="review">
-      <small>
-        {tool === "Time"
-          ? "Drag across the strip to mark a range"
-          : tool === "Auto"
-            ? "Click to play · Drag a box · Ctrl-drag the strip"
-            : tool === "Point"
-              ? "Click a point in the frame"
-              : "Draw a box around the area to change"}
-      </small>
+      {!readOnly && (
+        <small>
+          {tool === "Time"
+            ? "Drag across the strip to mark a range"
+            : tool === "Auto"
+              ? "Click to play · Drag a box · Ctrl-drag the strip"
+              : tool === "Point"
+                ? "Click a point in the frame"
+                : "Draw a box around the area to change"}
+        </small>
+      )}
       <div className="monitor">
-        <div className="review-tools">
-          {tools.map(([name, Icon]) => (
-            <button
-              key={name}
-              aria-pressed={name === tool}
-              title={name + " (" + name[0] + ")"}
-              onClick={() => setTool(name)}
-            >
-              <Icon />
-              {name[0]}
-            </button>
-          ))}
-        </div>
+        {!readOnly && (
+          <div className="review-tools">
+            {tools.map(([name, Icon]) => (
+              <button
+                key={name}
+                aria-pressed={name === tool}
+                title={name + " (" + name[0] + ")"}
+                onClick={() => setTool(name)}
+              >
+                <Icon />
+                {name[0]}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="frame-size">
           <div
             className="frame"
@@ -199,61 +207,67 @@ export function Review({
             }}
           >
             {children}
-            <div
-              className="mark-layer"
-              style={{ cursor: tool === "Auto" ? "pointer" : "crosshair" }}
-              onPointerDown={(e) => {
-                if (!e.isPrimary || e.button !== 0) return;
-                start.current = position(e);
-                e.currentTarget.setPointerCapture(e.pointerId);
-              }}
-              onPointerMove={(e) => {
-                if (!start.current || tool === "Point" || tool === "Time")
-                  return;
-                const r = rect(e);
-                Object.assign(box.current!.style, {
-                  display: "block",
-                  left: r.x * 100 + "%",
-                  top: r.y * 100 + "%",
-                  width: r.width * 100 + "%",
-                  height: r.height * 100 + "%",
-                });
-              }}
-              onPointerUp={(e) => {
-                if (!start.current) return;
-                const r = rect(e);
-                const t = player.current!.currentTime;
-                if (tool === "Time") add({ time: t });
-                else if (tool !== "Point" && r.width > 0.01 && r.height > 0.01)
-                  add({ time: t, ...r });
-                else if (tool === "Auto") toggle();
-                else add({ time: t, ...position(e) });
-              }}
-              onLostPointerCapture={() => {
-                start.current = null;
-                box.current!.style.display = "none";
-              }}
-            >
-              <div className="mark-rect" ref={box} hidden />
-              {marks.map(
-                (m, i) =>
-                  m.x !== undefined &&
-                  Math.abs(m.time - time) < 0.6 && (
-                    <div
-                      key={i}
-                      className={"mark-rect" + (m.width ? "" : " pinpoint")}
-                      style={{
-                        left: m.x * 100 + "%",
-                        top: m.y! * 100 + "%",
-                        width: m.width ? m.width * 100 + "%" : 18,
-                        height: m.height ? m.height * 100 + "%" : 18,
-                      }}
-                    >
-                      {i + 1}
-                    </div>
-                  ),
-              )}
-            </div>
+            {!readOnly && (
+              <div
+                className="mark-layer"
+                style={{ cursor: tool === "Auto" ? "pointer" : "crosshair" }}
+                onPointerDown={(e) => {
+                  if (!e.isPrimary || e.button !== 0) return;
+                  start.current = position(e);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (!start.current || tool === "Point" || tool === "Time")
+                    return;
+                  const r = rect(e);
+                  Object.assign(box.current!.style, {
+                    display: "block",
+                    left: r.x * 100 + "%",
+                    top: r.y * 100 + "%",
+                    width: r.width * 100 + "%",
+                    height: r.height * 100 + "%",
+                  });
+                }}
+                onPointerUp={(e) => {
+                  if (!start.current) return;
+                  const r = rect(e);
+                  const t = player.current!.currentTime;
+                  if (tool === "Time") add({ time: t });
+                  else if (
+                    tool !== "Point" &&
+                    r.width > 0.01 &&
+                    r.height > 0.01
+                  )
+                    add({ time: t, ...r });
+                  else if (tool === "Auto") toggle();
+                  else add({ time: t, ...position(e) });
+                }}
+                onLostPointerCapture={() => {
+                  start.current = null;
+                  box.current!.style.display = "none";
+                }}
+              >
+                <div className="mark-rect" ref={box} hidden />
+                {marks.map(
+                  (m, i) =>
+                    m.x !== undefined &&
+                    Math.abs(m.time - time) < 0.6 && (
+                      <div
+                        key={i}
+                        className={"mark-rect" + (m.width ? "" : " pinpoint")}
+                        style={{
+                          left: m.x * 100 + "%",
+                          top: m.y! * 100 + "%",
+                          width: m.width ? m.width * 100 + "%" : 18,
+                          height: m.height ? m.height * 100 + "%" : 18,
+                        }}
+                      >
+                        {i + 1}
+                      </div>
+                    ),
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -330,7 +344,7 @@ export function Review({
             {rate}×
           </button>
         </div>
-        <button onClick={() => add({ time })}>Note</button>
+        {!readOnly && <button onClick={() => add({ time })}>Note</button>}
         <button
           title={muted ? "Unmute" : "Mute"}
           onClick={() => (player.current!.muted = !muted)}

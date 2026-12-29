@@ -46,9 +46,20 @@ function Matrix({ progress, reveal }: { progress: number; reveal: boolean }) {
       ctx = canvas.getContext("2d")!;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const draw = (t: number) => {
-      const cols = 30,
-        rows = 53;
-      ctx.clearRect(0, 0, 300, 530);
+      const rows = 53,
+        cols = reveal
+          ? Math.max(
+              1,
+              Math.min(
+                200,
+                Math.round(
+                  (rows * canvas.clientWidth) / (canvas.clientHeight || 530),
+                ),
+              ),
+            )
+          : 30;
+      if (canvas.width !== cols * 10) canvas.width = cols * 10;
+      ctx.clearRect(0, 0, canvas.width, 530);
       for (let x = 0; x < cols; x++) {
         const wave =
           1.6 * Math.sin(x * 0.35 + t * 2) + 0.9 * Math.cos(x * 0.71 - t * 3);
@@ -294,10 +305,10 @@ function Turn({
           </p>
           <div className="result-card">
             <video
-              controls
+              onClick={() => select(run.id)}
               playsInline
               src={media(run.id, "final") + "#t=0.05"}
-              preload={latest ? "metadata" : "none"}
+              preload="metadata"
               aria-label={"Version " + version + " result"}
             />
             <div>
@@ -490,7 +501,7 @@ export function Preview({
       key={src}
       poster={original ? media(run.sourceIds[source], "poster") : undefined}
       src={src}
-      controls={original || !done}
+
       playsInline
       preload="auto"
       ref={player}
@@ -593,14 +604,23 @@ export function Preview({
               </button>
             ))}
           </div>
-        ) : done && !original ? (
-          <Review key={src} player={player} marks={marks} mark={mark}>
+        ) : working && !before && !run.preview ? null : (
+          <Review
+            key={src}
+            readOnly={original || !done}
+            player={player}
+            marks={original ? [] : marks}
+            mark={mark}
+          >
             {video}
+            {working && !before && run.preview && (
+              <div className="generation reveal">
+                <Matrix progress={(active?.progress ?? 0) / 100} reveal />
+              </div>
+            )}
           </Review>
-        ) : (
-          video
         )}
-        {working && !before && !showMedia && (
+        {working && !before && !showMedia && !run.preview && (
           <div className={"generation" + (run.preview ? " reveal" : "")}>
             <Matrix
               progress={
