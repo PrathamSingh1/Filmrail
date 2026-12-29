@@ -111,7 +111,12 @@ function clock(seconds: number) {
   );
 }
 
-export function captionTrack(cues: Word[], platform: Platform, aspect: number) {
+export function captionTrack(
+  cues: Word[],
+  platform: Platform,
+  aspect: number,
+  sfPro = false,
+) {
   const width = 1080,
     height = Math.round(width / aspect);
   const zone = zones[platform];
@@ -129,7 +134,9 @@ export function captionTrack(cues: Word[], platform: Platform, aspect: number) {
       "ScaledBorderAndShadow: yes",
       "[V4+ Styles]",
       "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-      "Style: Caption,Arial," +
+      "Style: Caption," +
+        (sfPro ? "SF Pro Display" : "Arial") +
+        "," +
         base +
         ",&H00FFFFFF,&H00FFFFFF,&H00101010,&H66000000,-1,0,0,0,100,100,0,0,1," +
         Math.max(2, Math.round(base * 0.06)) +

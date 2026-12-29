@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { file, input, runTool } from "../lib/media.js";
 import { mapDialogue, parseSubtitles, type Word } from "./captions.js";
 import type { Clip } from "./render.js";
+import { transcribeSpeech } from "./analysis.js";
 
 type Track = {
   index: number;
@@ -112,9 +113,13 @@ export async function alignSubtitles(
   clips: Clip[],
   speed: number,
   signal: AbortSignal,
+  audio: { id: string; duration: number }[] = [],
+  report: (percent: number) => void = () => {},
 ) {
   const sources = new Set(clips.map((c) => c.assetId));
   const transcripts = new Map<string, Word[]>();
+  let transcribed = 0;
+  let checked = 0;
   for (const id of sources) {
     try {
       const words = await readSourceWords(id, signal);
@@ -123,11 +128,30 @@ export async function alignSubtitles(
       signal.throwIfAborted();
       console.warn("Could not read source subtitles.");
     }
+    const source = audio.find((asset) => asset.id === id);
+    if (!transcripts.has(id) && source) {
+      try {
+        const words = await transcribeSpeech(source, signal, (percent) =>
+          report(Math.floor((checked * 100 + percent) / sources.size)),
+        );
+        if (words.length) {
+          transcripts.set(id, words);
+          transcribed++;
+        }
+      } catch {
+        signal.throwIfAborted();
+        throw Error(
+          "Offline transcription failed. Run npm run setup:analysis in backend, then retry or import SRT from Media.",
+        );
+      }
+    }
+    checked++;
   }
   signal.throwIfAborted();
   return {
     words: mapDialogue(clips, speed, transcripts),
     missing: sources.size - transcripts.size,
+    transcribed,
   };
 }
 

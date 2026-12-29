@@ -192,9 +192,15 @@ async function edit(
     ],
     [
       "LOOK",
-      "Checking for subtitles",
-      async () => {
-        const result = await alignSubtitles(clips, plan.speed, signal);
+      "Reading subtitles and transcribing dialogue",
+      async (report) => {
+        const result = await alignSubtitles(
+          clips,
+          plan.speed,
+          signal,
+          audio,
+          report,
+        );
         words = result.words;
         if (!words.length) {
           const effects = [
@@ -205,16 +211,19 @@ async function edit(
           if (plan.zoom === "impact") plan.zoom = "off";
           return {
             skipped:
-              "No usable subtitles in the selected footage. Continuing without " +
+              "No timed speech in the selected ranges. Continuing without " +
               effects.join(" or ") +
               ". You can import SRT or VTT in Media and retry.",
           };
         }
         return (
           words.length +
-          " word timings aligned from existing subtitles." +
+          " word timings aligned to the cut. " +
+          (result.transcribed
+            ? "Used offline Whisper for " + result.transcribed + " source(s)."
+            : "Used existing subtitles.") +
           (result.missing
-            ? " Sources without usable subtitles: " + result.missing + "."
+            ? " Sources without timed speech: " + result.missing + "."
             : "")
         );
       },
@@ -326,7 +335,12 @@ async function edit(
           if (!plan.captions) return notes.join("\n");
           const last = clips.at(-1)!;
           const cues = captionCues(
-            words,
+            plan.uppercase
+              ? words.map((word) => ({
+                  ...word,
+                  text: word.text.toUpperCase(),
+                }))
+              : words,
             plan.captionWords,
             last.offset + last.duration,
           );
@@ -338,6 +352,7 @@ async function edit(
                 cues,
                 plan.platform,
                 plan.aspect || assets[0].width / assets[0].height,
+                plan.sfPro,
               ),
             );
             hasCaptions = true;

@@ -53,6 +53,7 @@ test("source subtitles are extracted locally, retimed, and optional", async (t) 
   assert.deepEqual(await alignSubtitles([clip], 1, signal), {
     words: [],
     missing: 1,
+    transcribed: 0,
   });
   const { words, missing } = await alignSubtitles(
     [clip, { assetId: embedded, start: 1, offset: 2, duration: 0.5 }],
@@ -76,6 +77,14 @@ test("source subtitles are extracted locally, retimed, and optional", async (t) 
   const override = [{ text: "Manual", start: 0, end: 1 }];
   await writeFile(file(embedded, ".words.json"), JSON.stringify(override));
   assert.deepEqual(await readSourceWords(embedded, signal), override);
+  await writeFile(file(plain, ".speech.json"), JSON.stringify(override));
+  const audio = [{ id: plain, duration: 2 }];
+  const preferred = await alignSubtitles([clip], 1, signal, audio);
+  assert.equal(preferred.words[0].text, "Sidecar");
+  await rm(file(plain, ".vtt"));
+  const cached = await alignSubtitles([clip], 1, signal, audio);
+  assert.deepEqual(cached.words, override);
+  assert.equal(cached.transcribed, 1);
   await assert.rejects(alignSubtitles([clip], 1, AbortSignal.abort()), {
     name: "AbortError",
   });

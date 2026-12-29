@@ -31,6 +31,17 @@ import { planEdits } from "../src/service/planner.js";
 const words = "The sun is setting. Over the mountains"
   .split(" ")
   .map((text, i) => ({ text, start: i * 0.25, end: i * 0.25 + 0.21 }));
+test("requested SF Pro and uppercase survive follow-up instructions", () => {
+  const plan = planEdits(
+    ["SF Pro captions in all caps", "fix the framing"],
+    "natural",
+  );
+  assert.equal(plan.uppercase, true);
+  assert.match(
+    captionTrack(words, "shorts", 9 / 16, plan.sfPro),
+    /Caption,SF Pro Display,/,
+  );
+});
 test("short captions keep words in order and never overlap", () => {
   for (const limit of [1, 2] as const) {
     const cues = captionCues(words, limit, 2);

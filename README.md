@@ -13,6 +13,7 @@ In the first terminal, run
 ```sh
 cd backend
 npm ci
+npm run setup:analysis
 npm run generate
 npm run migrate
 npm run dev
@@ -50,7 +51,7 @@ On Windows, when the VS Code OpenAI extension and the global npm Codex binary ar
 
 - Choose **Edit** beside the effort selector. Pick Instagram Reels or YouTube Shorts for a vertical 9∶16 crop. Choose one word or up to two per caption. Both profiles reserve space below the text. Shorts shifts captions left of the action rail. Reels centers them a little higher. These are conservative presets informed by [Reels guidance](https://quelta.ai/tools/safe-zones/instagram-reels/) and [YouTube vertical video guidance](https://support.google.com/google-ads/answer/13547298). Actual overlays vary by app and device.
 - For captions and word-triggered zoom, Filmrail checks imported timings first, then matching `backend/media/<asset-id>.srt` or `.vtt` files, then embedded text subtitles. FFmpeg prefers a non-forced default track and saves the extracted SRT locally. Word times are estimated evenly within each cue. Image-only subtitles and text burned into the picture are unsupported.
-- Without usable timings, the edit continues and the activity feed explains the omission. To supply your own timings, use the subtitles button beside **Media**, select the matching source and import SRT or WebVTT under 120 KB. Retry a failed edit or request captions in a new revision. On captioned exports, **SRT** downloads the captions aligned to the finished cut.
+- For footage without usable subtitles, Filmrail transcribes the local audio with Whisper Small when word timing is needed. To override it, use the subtitles button beside **Media**, select the matching source and import SRT or WebVTT under 120 KB. On captioned exports, **SRT** downloads the captions aligned to the finished cut.
 - Try “Slow zoom out”, “Zoom on impact lines” or “Zoom on \"the secret\"”. Impact mode uses the transcript, punctuation, pauses and emphasis words. Quoted phrases need a matching transcript. Unmatched phrases leave the camera still. The captions remain stationary.
 - Attach your main clip first and give the remaining clips descriptive filenames. Ask for “B-roll and sound effects”. The editor ranks attached filenames against your edit directions and overlays short cutaways. Transition sounds are quiet filtered noise sweeps. Mute overrides them.
 - Attach a reference to match framing and duration. Filmrail samples up to a minute of color and scene changes. It uses bounded adjustments to brightness, saturation and warmth unless you explicitly choose a grade. It rotates silent montage sources at detected cuts to avoid cutting through dialogue.
@@ -81,7 +82,8 @@ In Auto, matching platform sections override general directions and user style w
 - `backend/src/router`, `validation`, `handler` and `middleware` handle requests and streaming. `service` plans the edit, aligns subtitle cues and renders the cut. `repository/history.ts` persists events before sending them to clients. `config`, `lib` and `server` wire up Prisma, FFmpeg and Express.
 - A POST to `/projects/:id/runs` starts a revision. The SSE endpoint `/projects/:id/events` sends a history snapshot, buffers changes during replay, then streams new events. Each action keeps a stable ID as its sequence increases. Pending work, skips, failures and encoder progress all come from the worker.
 - Neon stores account emails, project names, filenames, prompts, edit settings, clip ranges and event history. `backend/media` stores original files, thumbnails, subtitles, drafts and exports. Back up both locations. The database alone cannot restore a lost media directory.
-- Sending an edit runs the selected official CLI on this computer. Its hosted model receives instructions, matching skill rules, a draft plan and cutaway filenames. It returns bounded choices for color, speed, audio, motion, captions and B-roll. Filmrail validates them before rendering. No video or audio is sent to the model. Voice dictation uses the browser’s speech service. There is no local model fallback or automatic speech transcription.
+- Sending an edit runs the selected official CLI on this computer. Its hosted model receives instructions, matching skill rules, a draft plan and cutaway filenames. It returns bounded choices for color, speed, audio, motion, captions and B-roll. Filmrail validates them before rendering. No video, audio, face coordinates or transcripts are sent to the planner. Voice dictation uses the browser’s speech service.
+- Offline analysis uses Python 3.13. Run `npm run setup:analysis` in `backend` once with internet access to install a private environment and download checksum-verified Whisper Small and YuNet weights into `.cache`. Runtime analysis works offline. Source timings and shot coordinates stay in ignored `media` files alongside the original. Removing an asset’s `.speech.json` or `.faces.json` makes the next edit recompute it.
 - This version supports up to 12 source clips, 1 GB and one hour per input, and 120 segments. Prefer H.264 MP4 for browser playback. Rendering uses CPU FFmpeg. A stopped API cannot keep a render running. The project history survives a restart.
 - External stock search, full reference replication, remote storage and publishing remain outside this version.
 

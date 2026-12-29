@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup:analysis": "python analysis/setup.py",
     "link-workspace": "tsx src/link-workspace.ts",
     "dev": "tsx watch src/main.ts",
     "build": "prisma generate && tsc",

@@ -11,6 +11,8 @@ export function planEdits(
   let matchReference = !!reference;
   let platform: Platform = "original";
   let captionWords: 1 | 2 = 2;
+  let uppercase = false,
+    sfPro = false;
   let zoom: Zoom = "off",
     impactPhrase = "";
   let aspect = reference ? reference.width / reference.height : 0;
@@ -67,6 +69,12 @@ export function planEdits(
     if (platform !== "original") aspect = 9 / 16;
     if (/\b(single|one|1)[ -]word\b/.test(text)) captionWords = 1;
     if (/\b(two|2)[ -]words?\b/.test(text)) captionWords = 2;
+    if (/all caps|all capital|upper[ -]?case|capital letters/.test(text))
+      uppercase = true;
+    if (/sentence case|lowercase|normal case|no all caps/.test(text))
+      uppercase = false;
+    if (/\bsf[ -]?(pro|display)\b/.test(text)) sfPro = true;
+    if (/\barial\b/.test(text)) sfPro = false;
     if (/cinema|dramatic|movie|trailer/.test(text)) style = "cinematic";
     if (
       /cinema|dramatic|movie|trailer|warm|golden|vintage|cool|cold|icy|black\s*(and|&|\+)\s*white|noir|monochrome|gr[ae]yscale|original colou?r|natural|no grade|neutral/.test(
@@ -126,6 +134,8 @@ export function planEdits(
     referenceCuts: [] as number[],
     platform,
     captionWords,
+    uppercase,
+    sfPro,
     zoom,
     impactPhrase,
     hits: [] as number[],
