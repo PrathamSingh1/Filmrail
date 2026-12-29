@@ -150,9 +150,11 @@ export function cameraFilter(
     (mode === "off" || (mode === "impact" && !hits.length))
   )
     return "null";
-  const frames = Math.max(
-    1,
-    Math.round(Math.min(duration, cycleSeconds) * 24) - 1,
+  // A repeating cycle returns to its first pose on the next boundary.
+  // Subtracting a frame per repetition would shift later peaks.
+  const frames = Math.min(
+    Math.max(1, Math.round(duration * 24) - 1),
+    cycleSeconds * 24,
   );
   const ramp = "(1-cos(PI*min(1,on/" + frames + ")))/2";
   const ease =

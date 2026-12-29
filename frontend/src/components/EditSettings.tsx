@@ -13,8 +13,9 @@ const choices = {
   zoom: {
     auto: "From prompt",
     impact: "Impact lines",
-    in: "Gentle zoom in",
-    out: "Gentle zoom out",
+    in: "Zoom in",
+    out: "Zoom out",
+    cycle: "Zoom in and out",
     off: "Off",
   },
   captions: {
@@ -142,8 +143,8 @@ export function EditSettings({
               files. Auto favors matching platform rules, then your style.
             </p>
             <p>
-              Impact lines follow speech. To target a phrase, try “Zoom on \"the
-              secret\"”.
+              Try “Zoom in and out by 20% every 6 seconds” or “Make the zoom
+              more intense.” Impact lines follow speech.
             </p>
           </>
         ) : (

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdir } from "node:fs/promises";
+import { editOptions } from "../src/validation/input.js";
 import { mediaDir } from "../src/config/environment.js";
 import { runTool } from "../src/lib/media.js";
 import { planEdits } from "../src/service/planner.js";
@@ -11,6 +12,12 @@ const reviews = [
   "add the dynamic zoom in and zoom outs",
   "zoom in and zoom out should be intense",
 ];
+
+test("a five-second cycle remains aligned to the 24 fps output clock", () => {
+  const { zoom } = editOptions.parse({ zoom: "cycle" });
+  assert.equal(zoom, "cycle");
+  assert.match(cameraFilter(zoom, 111, [], undefined, 24, 5), /on\/120\)/);
+});
 
 test("review requests raise the actual rendered zoom, independent of playback speed", async () => {
   await mkdir(mediaDir, { recursive: true });

@@ -28,7 +28,7 @@ export type SourceRange = { assetId: string; start: number; end: number };
 export type EditOptions = {
   priority: "auto" | "style" | "global" | "off";
   platform: "auto" | "reels" | "shorts" | "original";
-  zoom: "auto" | "impact" | "in" | "out" | "off";
+  zoom: "auto" | "impact" | "in" | "out" | "cycle" | "off";
   captions: "auto" | "one" | "two" | "off";
 };
 export type Draft = {

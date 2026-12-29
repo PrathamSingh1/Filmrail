@@ -22,7 +22,7 @@ export const editOptions = z.object({
     .optional(),
   priority: z.enum(["auto", "global", "style", "off"]).default("auto"),
   platform: z.enum(["auto", "reels", "shorts", "original"]).default("auto"),
-  zoom: z.enum(["auto", "in", "out", "impact", "off"]).default("auto"),
+  zoom: z.enum(["auto", "in", "out", "cycle", "impact", "off"]).default("auto"),
   captions: z.enum(["auto", "one", "two", "off"]).default("auto"),
 });
 export const instruction = z.object({

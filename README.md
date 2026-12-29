@@ -49,6 +49,7 @@ On Windows, when the VS Code OpenAI extension and the global npm Codex binary ar
 ### Timing and revisions
 
 - “Camera shutter at 0 seconds” schedules one mechanical click at the opening. Add “flash and zoom out” for the opening picture effect. “Subtle zoom in and out” adds a gentle repeating camera move. Explicit shutter placement suppresses automatic sweeps at later cuts.
+- Ask for “Zoom in and out by 20% every 6 seconds” or set Camera to **Zoom in and out**. A review like “make the zoom more intense” changes the saved motion. Subtle, dynamic and intense use 6%, 17% and 24% enlargement respectively. Explicit zoom amounts are limited to 2–35% and periods to 2–30 seconds. **From prompt** lets the chat switch camera modes.
 - For an output length, say “trim the video to 30 seconds”. An effect timestamp leaves the edit length intact. A follow-up about camera motion, sound or color reuses the last compatible saved cuts. Changes to footage, trim points, silence removal or playback speed can change the timeline.
 - Filmrail checks the draft against the opening eight seconds (or the shorter edit) and the export against the complete timeline, including video frame count, dimensions and both stream durations. An invalid render is withheld and previous exports remain available.
 4. During a render, try “Make it monochrome and remove the title.” Filmrail interrupts the worker, keeps the sources and prior instructions, and renders a new revision. Open a saved project to see previous runs and their outputs.
