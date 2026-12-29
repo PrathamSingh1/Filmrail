@@ -207,7 +207,9 @@ async function edit(
           words.length +
           " word timings aligned to the cut. " +
           (result.transcribed
-            ? "Used offline Whisper for " + result.transcribed + " source(s)."
+            ? "Used offline Whisper for " +
+              result.transcribed +
+              (result.transcribed === 1 ? " source." : " sources.")
             : "Used existing subtitles.") +
           (plan.removeFillers && !options.ranges
             ? " Removed " + result.removed + " timed fillers."

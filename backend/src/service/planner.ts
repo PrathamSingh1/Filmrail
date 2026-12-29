@@ -30,7 +30,7 @@ export function planEdits(
   let sfx = false;
   for (const prompt of prompts) {
     const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
-    if (/\bfillers?\b/.test(text)) {
+    if (/\bfillers?\b(?![ -](?:word[ -])?(?:cuts?|removal)\b)/.test(text)) {
       if (
         /\b(keep|preserve|retain|don't remove|do not remove)\b[^.\n]*\bfillers?\b/.test(
           text,

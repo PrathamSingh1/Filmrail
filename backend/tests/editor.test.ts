@@ -4,6 +4,19 @@ import { planEdits } from "../src/service/planner.js";
 import { buildTimeline } from "../src/service/render.js";
 import { instruction } from "../src/validation/input.js";
 
+test("preserving filler cuts differs from keeping the spoken fillers", () => {
+  const prompt = "Remove all the silences, and filler words";
+  assert.equal(
+    planEdits([prompt, "Keep the silence and filler cuts"], "natural")
+      .removeFillers,
+    true,
+  );
+  assert.equal(
+    planEdits([prompt, "Keep the filler words"], "natural").removeFillers,
+    false,
+  );
+});
+
 test("new directions preserve earlier choices and override the grade", () => {
   const plan = planEdits(
     ['Warm vertical cut with title "Arrival"', "Make it monochrome"],
