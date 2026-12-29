@@ -374,7 +374,8 @@ export function Dialog({
             <p>
               Choose Edit for Reels or Shorts, one or two words per caption, and
               camera motion. Try “Zoom on impact lines” or quote a spoken
-              phrase. Import SRT or VTT from Media for word timing.
+              phrase. Filmrail checks for embedded text subtitles automatically.
+              Without them, import SRT or VTT from Media to enable word timing.
             </p>
             <p>
               For B-roll, attach your main video first, then named cutaways. Ask
@@ -393,9 +394,9 @@ export function Dialog({
         ) : value === "subtitles" ? (
           <>
             <p>
-              Choose a clip and its timed subtitle file. This replaces any
-              previous subtitles for that clip. Times are split evenly between
-              words in each cue.
+              Imported subtitles override the clip’s embedded text track.
+              Filmrail divides each cue evenly between its words. It does
+              not transcribe audio.
             </p>
             <form
               onChange={() => {

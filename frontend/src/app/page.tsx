@@ -316,13 +316,14 @@ function Studio({
       setBusy(false);
     }
   }
-  async function submit(cuts?: SourceRange[] | null) {
+  async function submit(cuts?: SourceRange[] | null, retryPrompt?: string) {
     if (busy) return;
     if (!latest && !draft.sources.length) {
       pick("footage");
       return;
     }
     const prompt =
+      retryPrompt ||
       draft.prompt.trim() ||
       (cuts === undefined
         ? ""
@@ -556,6 +557,15 @@ function Studio({
                     assets={data.assets}
                     select={setSelection}
                   />
+                  {latest.status === "failed" && !draft.prompt.trim() && (
+                    <button
+                      className="soft retry-edit"
+                      disabled={busy}
+                      onClick={() => submit(undefined, latest.prompt)}
+                    >
+                      Retry last edit
+                    </button>
+                  )}
                   {composer}
                 </div>
                 <Preview

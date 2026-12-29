@@ -83,10 +83,11 @@ const titles = {
 
 function Action({ event, run }: { event: EditingEvent; run: Run }) {
   const Icon = icons[event.status];
+  const skippedAfterCheck = event.status === "skipped" && event.startedAt && run.status !== "superseded";
   return (
     <details
       className={"action " + event.status}
-      open={event.status === "failed" ? true : undefined}
+      open={event.status === "failed" || skippedAfterCheck ? true : undefined}
     >
       <summary>
         <time>
@@ -139,11 +140,11 @@ function Turn({
   const [showSkipped, setShowSkipped] = useState(false);
   const skipped =
     run.status === "completed"
-      ? run.events.filter((e) => e.status === "skipped").length
+      ? run.events.filter((e) => e.status === "skipped" && !e.startedAt).length
       : 0;
   const visible =
     skipped && !showSkipped
-      ? run.events.filter((e) => e.status !== "skipped")
+      ? run.events.filter((e) => e.status !== "skipped" || e.startedAt)
       : run.events;
   useEffect(() => {
     setOpen(latest);
@@ -370,6 +371,17 @@ export function Preview({
             </select>
             <ChevronDown />
           </label>
+        )}
+        {done && run.hasSubtitles && (
+          <a
+            className="subtitle-download"
+            href={media(run.id, "subtitles")}
+            aria-label="Download edited subtitles as SRT"
+            title="Download edited subtitles"
+          >
+            <Download />
+            SRT
+          </a>
         )}
         {done && (
           <a className="export" href={media(run.id, "download")}>

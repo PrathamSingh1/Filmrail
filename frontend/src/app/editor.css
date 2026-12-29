@@ -264,6 +264,10 @@
 .soft {
   margin-top: 12px;
 }
+.chat .retry-edit {
+  align-self: flex-start;
+  margin: 8px 12px 0;
+}
 .compact {
   margin: 12px;
   padding: 12px;
@@ -327,6 +331,17 @@
   background: #858be8;
   color: #fff;
 }
+.subtitle-download {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 7px;
+  gap: 5px;
+}
+.subtitle-download:hover {
+  color: var(--ink);
+  background: #ffffff0d;
+}
+.subtitle-download svg,
 .preview-tools .export svg {
   width: 14px;
   height: 14px;
@@ -644,6 +659,7 @@ progress::-webkit-progress-value {
   .preview-tools .export {
     padding-inline: 8px;
   }
+  .subtitle-download svg,
   .preview-tools .export svg {
     display: none;
   }

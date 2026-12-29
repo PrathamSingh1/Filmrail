@@ -66,6 +66,7 @@ export type Run = {
   startedAt: string;
   completedAt?: string;
   preview: boolean;
+  hasSubtitles?: boolean;
   status: "running" | "completed" | "failed" | "superseded";
   timeline?: {
     assetId: string;
