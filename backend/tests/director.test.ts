@@ -1,8 +1,61 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseDecision } from "../src/service/director.js";
+import {
+  parseDecision,
+  previousDecision,
+  saveDecision,
+} from "../src/service/director.js";
+import { planEdits } from "../src/service/planner.js";
 import { parseSubtitles } from "../src/service/captions.js";
 import { instruction } from "../src/validation/input.js";
+test("reviews apply only requested changes on top of the saved decision", () => {
+  const initial = planEdits(
+    ["warm, clean dialogue, subtle zoom in and out, add captions"],
+    "natural",
+  );
+  const saved = saveDecision(initial, []);
+  const unchanged = {
+    zoom: null,
+    zoomPercent: null,
+    cycleSeconds: null,
+    style: null,
+    clean: null,
+    fade: null,
+    sfx: null,
+    captions: null,
+    mute: null,
+  };
+  const zoom = parseDecision(
+    JSON.stringify({ ...unchanged, zoomPercent: 24, cycleSeconds: 5 }),
+    saved,
+  );
+  assert.deepEqual(zoom, { ...saved, zoomPercent: 24, cycleSeconds: 5 });
+  const grade = parseDecision(
+    JSON.stringify({ ...unchanged, style: "mono", captions: false }),
+    zoom,
+  );
+  assert.deepEqual(grade, { ...zoom, style: "mono", captions: false });
+  for (const patch of [
+    { speed: 2 },
+    { order: [] },
+    { zoomPercent: 100 },
+    { style: "unknown" },
+  ])
+    assert.throws(() =>
+      parseDecision(JSON.stringify({ ...unchanged, ...patch }), saved),
+    );
+});
+test("older reviews with a hidden cycle retain that motion instead of a discarded impact mode", () => {
+  const plan = planEdits(["make subtle zoom in and zoom outs"], "natural");
+  const { zoomPercent, cycleSeconds, ...legacy } = saveDecision(plan, []);
+  const saved = previousDecision(
+    { decision: { ...legacy, zoom: "impact" } },
+    plan,
+  );
+  assert.equal(saved?.zoom, "cycle");
+  assert.equal(saved?.zoomPercent, zoomPercent);
+  assert.equal(saved?.cycleSeconds, cycleSeconds);
+});
 test("only bounded edit choices can leave the CLI", () => {
   const plan = {
     style: "cool",

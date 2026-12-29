@@ -127,12 +127,16 @@ async function edit(
           "natural",
           reference,
         );
-        const camera = cameraRequest(run.prompt, priorPlan);
+        const saved =
+          savedCut && previousDecision(savedCut.prior.options, priorPlan);
+        const previousCamera = { ...priorPlan, ...saved };
+        const camera = cameraRequest(run.prompt, previousCamera);
         if (
           camera.zoomPercent !== undefined ||
           camera.cycleSeconds !== undefined
         )
-          camera.zoom ??= plan.zoom;
+          camera.zoom ??=
+            previousCamera.zoom === "off" ? plan.zoom : previousCamera.zoom;
         const model = run.model as Provider;
         if ((await inspectAccount(model)).email !== account.email)
           throw Error(
@@ -144,30 +148,9 @@ async function edit(
           directions,
           assets.slice(1).map((a) => a.name),
           signal,
+          saved,
         );
         if (savedCut) {
-          const saved = previousDecision(savedCut.prior.options);
-          if (saved) {
-            cutawayOrder = saved.order;
-            plan.broll = saved.broll;
-            if (
-              !/grade|colou?r|warm|cool|cinema|monochrome|natural/i.test(
-                run.prompt,
-              )
-            )
-              plan.style = saved.style;
-            if (!/clean|noise|voice|dialogue|audio/i.test(run.prompt))
-              plan.clean = saved.clean;
-            if (!/mute|silent|no audio|remove audio/i.test(run.prompt))
-              plan.mute = saved.mute;
-            if (!/caption|subtitle/i.test(run.prompt))
-              plan.captions = saved.captions;
-            if (!/fade/i.test(run.prompt)) plan.fade = saved.fade;
-            if (!/zoom|punch|push.in|pull.out/i.test(run.prompt))
-              plan.zoom = saved.zoom;
-            if (!/sfx|sound|shutter|whoosh/i.test(run.prompt))
-              plan.sfx = saved.sfx;
-          }
           plan.speed = savedCut.speed;
           plan.removeFillers = false;
         }
