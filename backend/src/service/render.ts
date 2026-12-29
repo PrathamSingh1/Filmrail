@@ -3,6 +3,7 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import { extractSpeech, file, input, runTool } from "../lib/media.js";
 import type { Plan } from "./planner.js";
 import { cameraFilter } from "./motion.js";
+import { frameFilter, type Framing } from "./framing.js";
 import type { Instruction } from "../validation/input.js";
 
 export const grades = {
@@ -111,6 +112,7 @@ export async function renderVideo(
   preview: boolean,
   signal: AbortSignal,
   report: (percent: number) => void,
+  framing: Framing,
 ) {
   const size = preview
     ? 480
@@ -136,8 +138,15 @@ export async function renderVideo(
       ...input(file(asset.id)),
     );
     const video = [
-      "scale=" + width + ":" + height + ":force_original_aspect_ratio=increase",
-      "crop=" + width + ":" + height,
+      frameFilter(
+        asset,
+        framing,
+        width,
+        height,
+        clip.start,
+        duration * plan.speed,
+        i,
+      ),
       "setsar=1",
       "format=yuv420p",
       plan.gradeFilter || grades[plan.style],
@@ -165,17 +174,21 @@ export async function renderVideo(
     if (insert.start >= length) break;
     args.push("-t", String(insert.duration), ...input(file(insert.id)));
     const label = "insert" + index;
+    const source = assets.find((a) => a.id === insert.id)!;
+    const inputIndex = inputs.length + index;
     filters.push(
       "[" +
-        (inputs.length + index) +
-        ":v]scale=" +
-        width +
-        ":" +
-        height +
-        ":force_original_aspect_ratio=increase,crop=" +
-        width +
-        ":" +
-        height +
+        inputIndex +
+        ":v]" +
+        frameFilter(
+          source,
+          framing,
+          width,
+          height,
+          0,
+          insert.duration,
+          inputIndex,
+        ) +
         ",setsar=1,fps=24," +
         (plan.gradeFilter || grades[plan.style]) +
         ",setpts=PTS-STARTPTS+" +

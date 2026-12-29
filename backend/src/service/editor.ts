@@ -16,6 +16,7 @@ import {
   type Clip,
 } from "./render.js";
 import { impactTimes } from "./motion.js";
+import { frameSources, type Framing } from "./framing.js";
 import { matchColor, sampleLook } from "./reference.js";
 import { captionCues, captionTrack, type Word } from "./captions.js";
 import { alignSubtitles, formatSrt } from "./subtitles.js";
@@ -33,6 +34,14 @@ async function edit(
   let cutawayOrder: number[] = [];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
+  const framing: Framing = new Map();
+  const portraitSources = () =>
+    assets.filter(
+      (asset) =>
+        asset.width / asset.height > plan.aspect &&
+        (clips.some((c) => c.assetId === asset.id) ||
+          plan.inserts.some((i) => i.id === asset.id)),
+    );
   const options = editOptions.parse(run.options ?? {});
   let words: Word[] = [];
   return performSteps(run, signal, [
@@ -275,6 +284,16 @@ async function edit(
             : undefined,
     ],
     [
+      "LOOK",
+      "Detecting scenes and framing faces",
+      async (report) =>
+        frameSources(portraitSources(), framing, signal, report),
+      () =>
+        plan.aspect > 0 && plan.aspect < 1 && portraitSources().length
+          ? undefined
+          : "No horizontal crop needed for a portrait edit.",
+    ],
+    [
       "AUDIO",
       "Preparing dialogue",
       async () =>
@@ -405,6 +424,7 @@ async function edit(
           true,
           signal,
           report,
+          framing,
         );
         signal.throwIfAborted();
         await updateRun(run.id, { preview: true });
@@ -424,6 +444,7 @@ async function edit(
           false,
           signal,
           report,
+          framing,
         );
         const video = await probeVideo(output);
         return (
