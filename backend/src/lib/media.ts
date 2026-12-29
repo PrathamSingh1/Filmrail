@@ -49,27 +49,61 @@ export const input = (path: string) => [
   path,
 ];
 
-export async function probeVideo(path: string) {
-  const { output } = await runTool("ffprobe", [
-    "-v",
-    "error",
-    "-show_entries",
-    "stream=codec_type,width,height:stream_side_data=rotation:format=duration",
-    "-of",
-    "json",
-    ...input(path),
-  ]);
+type ExpectedRender = { duration: number; width: number; height: number };
+export async function probeVideo(
+  path: string,
+  expected?: ExpectedRender,
+  signal?: AbortSignal,
+) {
+  const { output } = await runTool(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "stream=codec_type,width,height,duration,nb_frames:stream_side_data=rotation:format=duration",
+      "-of",
+      "json",
+      ...input(path),
+    ],
+    signal,
+  );
   const data = JSON.parse(output.toString());
   const video = data.streams.find(
     (s: { codec_type: string }) => s.codec_type === "video",
   );
   const duration = Number(data.format.duration);
+  if (expected) {
+    const audio = data.streams.find(
+      (s: { codec_type: string }) => s.codec_type === "audio",
+    );
+    const matches = (value: unknown) =>
+      Math.abs(Number(value) - expected.duration) <= 2 / 24;
+    if (
+      video?.width !== expected.width ||
+      video?.height !== expected.height ||
+      !matches(duration) ||
+      !matches(video.duration) ||
+      !matches(audio?.duration) ||
+      !matches(Number(video.nb_frames) / 24)
+    ) {
+      throw Error(
+        "Render verification failed. Expected " +
+          expected.duration.toFixed(2) +
+          "s of video and audio at " +
+          expected.width +
+          "×" +
+          expected.height +
+          ". The previous version is unchanged.",
+      );
+    }
+  }
   if (
     !video?.width ||
     !video.height ||
     !Number.isFinite(duration) ||
     duration < 0.1 ||
-    duration > 3600
+    duration > (expected ? 3600.1 : 3600)
   ) {
     throw new Error("Choose a video between 0.1 seconds and one hour.");
   }

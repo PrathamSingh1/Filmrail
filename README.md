@@ -45,6 +45,12 @@ On Windows, when the VS Code OpenAI extension and the global npm Codex binary ar
 1. Pick a starter project, select media thumbnails or drop clips into the composer. A reference video sets the aspect ratio and a duration limit.
 2. Try “Make a 12 second vertical edit with a warm grade and a fade. Add title \"Arrival\".” Low, Medium and High set the longest output edge to 854, 1280 or 1920 pixels.
 3. Expand an action to see its result. The player switches from the original to a short draft and then to the finished MP4. Open Timeline to seek to a segment.
+
+### Timing and revisions
+
+- “Camera shutter at 0 seconds” schedules one mechanical click at the opening. Add “flash and zoom out” for the opening picture effect. “Subtle zoom in and out” adds a gentle repeating camera move. Explicit shutter placement suppresses automatic sweeps at later cuts.
+- For an output length, say “trim the video to 30 seconds”. An effect timestamp leaves the edit length intact. A follow-up about camera motion, sound or color reuses the last compatible saved cuts. Changes to footage, trim points, silence removal or playback speed can change the timeline.
+- Filmrail checks the draft against the opening eight seconds (or the shorter edit) and the export against the complete timeline, including video frame count, dimensions and both stream durations. An invalid render is withheld and previous exports remain available.
 4. During a render, try “Make it monochrome and remove the title.” Filmrail interrupts the worker, keeps the sources and prior instructions, and renders a new revision. Open a saved project to see previous runs and their outputs.
 
 ## Editing controls

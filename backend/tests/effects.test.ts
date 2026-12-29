@@ -52,7 +52,9 @@ test("a shutter at zero renders once and retains all footage, including the last
   const run = { id: randomUUID(), effort: "Low" } as Run;
   t.after(() =>
     Promise.all(
-      [...assets, run].map((a) => rm(file(a.id), { force: true })),
+      [...assets, run]
+        .map((a) => rm(file(a.id), { force: true }))
+        .concat(rm(file(run.id, ".draft.mp4"), { force: true })),
     ).then(() => {}),
   );
   for (const asset of assets)
@@ -70,7 +72,27 @@ test("a shutter at zero renders once and retains all footage, including the last
   const signal = new AbortController().signal;
   const plan = planEdits(["Flash and sound effects", prompt], "natural");
   const clips = await buildTimeline(assets, plan, signal);
-  const path = await renderVideo(
+  const longCut = Array.from({ length: 6 }, (_, i) => ({
+    assetId: assets[i % 2].id,
+    start: 0,
+    duration: 1.61,
+    offset: i * 1.61,
+  }));
+  for (const preview of [true, false]) {
+    const output = await renderVideo(
+      run,
+      assets,
+      longCut,
+      plan,
+      false,
+      preview,
+      signal,
+      () => {},
+      new Map(),
+    );
+    assert.ok(Math.abs(output.duration - (preview ? 8 : 9.66)) < 0.05);
+  }
+  const info = await renderVideo(
     run,
     assets,
     clips,
@@ -81,7 +103,11 @@ test("a shutter at zero renders once and retains all footage, including the last
     () => {},
     new Map(),
   );
-  const info = await probeVideo(path);
+  const path = file(run.id);
+  await assert.rejects(
+    probeVideo(path, { ...info, duration: 111 }),
+    /verification failed/,
+  );
   assert.ok(Math.abs(info.duration - 4) < 0.08);
   const { output } = await runTool("ffmpeg", [
     "-v",

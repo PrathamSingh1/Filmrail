@@ -1,6 +1,6 @@
 import { access, writeFile } from "node:fs/promises";
 import { db } from "../lib/db.js";
-import { file, probeVideo } from "../lib/media.js";
+import { file } from "../lib/media.js";
 import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
@@ -527,7 +527,7 @@ async function edit(
       "EXPORT",
       "Encoding and checking video",
       async (report) => {
-        const output = await renderVideo(
+        const video = await renderVideo(
           run,
           assets,
           clips,
@@ -538,7 +538,6 @@ async function edit(
           report,
           framing,
         );
-        const video = await probeVideo(output);
         return (
           "Verified MP4 · " +
           video.width +

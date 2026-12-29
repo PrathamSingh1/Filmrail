@@ -1,6 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import type { Asset, Run } from "../generated/prisma/client.js";
-import { extractSpeech, file, input, runTool } from "../lib/media.js";
+import {
+  extractSpeech,
+  file,
+  input,
+  probeVideo,
+  runTool,
+} from "../lib/media.js";
+import { timelineDuration } from "./timing.js";
 import type { Plan } from "./planner.js";
 import { cameraFilter } from "./motion.js";
 import { shutterFilter } from "./effects.js";
@@ -127,10 +134,21 @@ export async function renderVideo(
   const args: string[] = [];
   const filters: string[] = [];
   const inputs: string[] = [];
-  let length = 0;
+  const total = timelineDuration(clips);
+  const length = preview ? Math.min(total, 8) : total;
   for (const [i, clip] of clips.entries()) {
-    const duration = Math.min(clip.duration, preview ? 8 - length : Infinity);
-    if (duration < 0.04) break;
+    if (clip.offset >= length) break;
+    const duration = Math.min(clip.duration, length - clip.offset);
+    // Round the boundaries on a shared clock. Independent rounding of each
+    // segment accumulates drift between image, dialogue and subtitles.
+    const frames =
+      Math.round((clip.offset + duration) * 24) - Math.round(clip.offset * 24);
+    if (!frames) {
+      if (preview && clip.offset + clip.duration > length) break;
+      throw Error(
+        "A selected range is shorter than one output frame. Increase its length.",
+      );
+    }
     const asset = assets.find((a) => a.id === clip.assetId)!;
     args.push(
       "-threads",
@@ -155,7 +173,12 @@ export async function renderVideo(
       "format=yuv420p",
       plan.gradeFilter || grades[plan.style],
     ];
-    video.push("setpts=(PTS-STARTPTS)/" + plan.speed, "fps=24");
+    video.push(
+      "setpts=(PTS-STARTPTS)/" + plan.speed,
+      "fps=24",
+      "tpad=stop_mode=clone:stop=1",
+      "trim=end_frame=" + frames,
+    );
     filters.push("[" + i + ":v]" + video.join(",") + "[v" + i + "]");
     const sound =
       asset.hasAudio && !plan.mute
@@ -166,9 +189,8 @@ export async function renderVideo(
           (plan.clean ? ",highpass=f=80,afftdn,dynaudnorm" : "") +
           ",apad"
         : "anullsrc=r=48000:cl=stereo";
-    filters.push(sound + ",atrim=duration=" + duration + "[a" + i + "]");
+    filters.push(sound + ",atrim=end_sample=" + frames * 2000 + "[a" + i + "]");
     inputs.push("[v" + i + "][a" + i + "]");
-    length += duration;
   }
   filters.push(
     inputs.join("") + "concat=n=" + inputs.length + ":v=1:a=1[cut][audio]",
@@ -322,5 +344,5 @@ export async function renderVideo(
       }
     },
   );
-  return path;
+  return probeVideo(path, { width, height, duration: length }, signal);
 }
