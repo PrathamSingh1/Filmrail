@@ -873,3 +873,30 @@ button.paper:hover:not(:disabled) {
     display: none;
   }
 }
+.audio-asset {
+  width: 48px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.audio-asset svg {
+  position: static;
+  opacity: 1;
+  width: 23px;
+  height: 23px;
+  color: var(--mint);
+}
+.sound-chip {
+  align-self: flex-start;
+  margin: 4px 12px;
+  border: 1px solid var(--border);
+  background: #222226;
+  font-size: 12px;
+  padding: 5px 9px;
+  overflow-wrap: anywhere;
+  max-width: 95%;
+}
+.sound-chip svg {
+  width: 14px;
+}

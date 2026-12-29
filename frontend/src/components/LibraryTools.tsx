@@ -190,8 +190,8 @@ export function LibraryTools({
         {tool === "Soundtrack" && (
           <>
             <p>
-              Use the audio from a local video as the music bed. Filmrail loops
-              it and lowers it under dialogue.
+              Use imported audio or a local video as the music bed. Filmrail
+              loops it and lowers it under dialogue.
             </p>
             <label>
               Source

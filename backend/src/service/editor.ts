@@ -175,8 +175,9 @@ async function edit(
           );
         if (
           saved &&
-          options.stylePad &&
-          run.prompt === "Apply the selected edit style."
+          ((options.stylePad &&
+            run.prompt === "Apply the selected edit style.") ||
+            run.prompt === "Update the soundtrack.")
         ) {
           const { order, ...settings } = saved;
           Object.assign(plan, settings);
@@ -714,6 +715,7 @@ export async function startEdit(
   )
     return null;
   const reference = rows.find((a) => a.id === request.referenceId);
+  if (assets.some((a) => !a.width) || reference?.width === 0) return null;
   const last = workers.get(projectId);
   last?.controller.abort();
   const controller = new AbortController();

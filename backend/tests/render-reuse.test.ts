@@ -4,7 +4,7 @@ import { mkdir, rm } from "node:fs/promises";
 import test from "node:test";
 import { mediaDir } from "../src/config/environment.js";
 import type { Run } from "../src/generated/prisma/client.js";
-import { file, runTool } from "../src/lib/media.js";
+import { file, probeAsset, probeVideo, runTool } from "../src/lib/media.js";
 import { planEdits } from "../src/service/planner.js";
 import { renderVideo } from "../src/service/render.js";
 test("verify ducked dialogue and copy only unchanged streams across edits", async (t) => {
@@ -74,4 +74,24 @@ test("verify ducked dialogue and copy only unchanged streams across edits", asyn
   assert.ok(!zoom.reuseVideo && zoom.reuseAudio);
   const repeat = await render(3);
   assert.ok(repeat.reuseVideo && repeat.reuseAudio);
+});
+test("standalone audio can be a soundtrack but never a rendered video", async (t) => {
+  await mkdir(mediaDir, { recursive: true });
+  const audio = file(randomUUID());
+  t.after(() => rm(audio, { force: true }));
+  await runTool("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=d=0.5",
+    "-f",
+    "wav",
+    audio,
+  ]);
+  const info = await probeAsset(audio);
+  assert.equal(info.width, 0);
+  assert.equal(info.hasAudio, true);
+  await assert.rejects(probeVideo(audio));
 });

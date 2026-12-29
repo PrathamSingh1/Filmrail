@@ -2,25 +2,27 @@ import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import type { RequestHandler } from "express";
 import { db } from "../lib/db.js";
-import { file, input, probeVideo, runTool } from "../lib/media.js";
+import { file, input, probeAsset, runTool } from "../lib/media.js";
 import { readHistory, streams } from "../repository/history.js";
 import { id } from "../validation/input.js";
 
 export const importVideo: RequestHandler = async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "Select a video." });
+  if (!req.file)
+    return res.status(400).json({ error: "Select video or audio." });
   const key = randomUUID();
   try {
-    const info = await probeVideo(req.file.path);
-    await runTool("ffmpeg", [
-      "-v",
-      "error",
-      ...input(req.file.path),
-      "-frames:v",
-      "1",
-      "-vf",
-      "scale=320:-2",
-      file(key, ".jpg"),
-    ]);
+    const info = await probeAsset(req.file.path);
+    if (info.width)
+      await runTool("ffmpeg", [
+        "-v",
+        "error",
+        ...input(req.file.path),
+        "-frames:v",
+        "1",
+        "-vf",
+        "scale=320:-2",
+        file(key, ".jpg"),
+      ]);
     await rename(req.file.path, file(key));
     const name = Buffer.from(req.file.originalname, "latin1")
       .toString("utf8")
@@ -37,7 +39,7 @@ export const importVideo: RequestHandler = async (req, res) => {
     );
     res.status(422).json({
       error:
-        "Could not import this file. Use a valid MP4, MOV or WebM under one hour.",
+        "Could not import this file. Use a valid video or audio file under one hour.",
     });
   }
 };

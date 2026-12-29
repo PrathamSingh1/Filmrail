@@ -109,7 +109,11 @@ export function Sidebar({
   const [local, setLocal] = useState(false);
   const projectAssets = new Set([
     ...attached,
-    ...versions.flatMap((r) => [...r.sourceIds, r.referenceId]),
+    ...versions.flatMap((r) => [
+      ...r.sourceIds,
+      r.referenceId,
+      r.options?.soundtrackId,
+    ]),
   ]);
   const outputs = versions.filter((r) => r.status === "completed");
   const [showSamples, setShowSamples] = useState(false);
@@ -263,7 +267,7 @@ export function Sidebar({
           >
             {grid ? <List /> : <Grid2X2 />}
           </button>
-          {!!data.assets.length && (
+          {data.assets.some((a) => a.width !== 0) && (
             <button
               className="icon"
               title="Import SRT or VTT subtitles"
@@ -318,7 +322,17 @@ export function Sidebar({
                     if (!attached.includes(asset.id)) attach(asset);
                   }}
                 >
-                  <img src={poster(asset)} alt={asset.name} draggable={false} />
+                  {asset.width === 0 ? (
+                    <span className="audio-asset">
+                      <AudioLines />
+                    </span>
+                  ) : (
+                    <img
+                      src={poster(asset)}
+                      alt={asset.name}
+                      draggable={false}
+                    />
+                  )}
                   {!grid && <span>{asset.name}</span>}
                   <time>{clock(asset.duration)}</time>
                   {attached.includes(asset.id) ? (
@@ -521,11 +535,13 @@ export function Dialog({
               <label>
                 Source clip
                 <select name="clip">
-                  {data.assets.map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name}
-                    </option>
-                  ))}
+                  {data.assets
+                    .filter((a) => a.width !== 0)
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
                 </select>
               </label>
               <label>

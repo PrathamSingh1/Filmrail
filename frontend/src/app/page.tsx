@@ -8,6 +8,7 @@ import { templateBrief, editDefaults, type Brand } from "../lib/studio";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
+  AudioLines,
   SlidersHorizontal,
   History,
   CircleHelp,
@@ -262,12 +263,22 @@ function Studio({
     setModal(null);
   }
   function attach(assets: Asset[]) {
+    if (busy) return;
+    const beds = assets.filter((a) => a.width === 0);
+    if (beds.length) {
+      update({ options: { ...draft.options, soundtrackId: beds[0].id } });
+      if (beds.length > 1)
+        toast.info(
+          "Attached the first soundtrack. Other tracks are available in Media.",
+        );
+      if (beds.length === assets.length) return;
+    }
     const additions = assets.filter(
       (asset) =>
+        asset.width !== 0 &&
         !draft.sources.some((a) => asset.id === a.id) &&
         !preview?.sourceIds.includes(asset.id),
     );
-    if (busy) return;
     if (!additions.length) return report("This clip is already attached.");
     if (
       draft.sources.length +
@@ -283,13 +294,18 @@ function Studio({
   function pick(kind: typeof target.current) {
     target.current = kind;
     input.current!.multiple = kind !== "reference";
+    input.current!.accept =
+      kind === "reference" ? "video/*" : "video/*,audio/*";
     input.current!.click();
   }
   async function upload(files: File[], kind: typeof target.current) {
     if (!files.length || busy) return;
     const capacity =
       12 - draft.sources.length - (preview?.sourceIds.length ?? 0);
-    if (kind === "footage" && files.length > capacity)
+    if (
+      kind === "footage" &&
+      files.filter((f) => !f.type.startsWith("audio/")).length > capacity
+    )
       return report(
         capacity
           ? "Choose up to " + capacity + " more clips."
@@ -309,6 +325,10 @@ function Studio({
         );
         const asset = await importAsset(file);
         setData((prev) => ({ ...prev, assets: [asset, ...prev.assets] }));
+        if (kind === "reference" && asset.width === 0)
+          throw Error(
+            "Audio imported into Media. Choose a video as the reference.",
+          );
         uploaded.push(asset);
       }
       toast.success(
@@ -381,6 +401,11 @@ function Studio({
     const prompt =
       retryPrompt ||
       draft.prompt.trim() ||
+      (cuts === undefined &&
+      preview &&
+      draft.options.soundtrackId !== preview.options?.soundtrackId
+        ? "Update the soundtrack."
+        : "") ||
       (cuts === undefined && draft.options.stylePad
         ? "Apply the selected edit style."
         : "") ||
@@ -475,19 +500,35 @@ function Studio({
     }
   }
   const composer = (
-    <Composer
-      models={session.connected}
-      preferences={() => setModal("preferences")}
-      key={current}
-      draft={draft}
-      update={update}
-      compact={!!latest}
-      working={working}
-      busy={busy}
-      pick={(ref) => pick(ref ? "reference" : "footage")}
-      submit={() => submit()}
-      report={report}
-    />
+    <>
+      {draft.options.soundtrackId && (
+        <button
+          className="sound-chip"
+          title="Remove soundtrack"
+          onClick={() =>
+            update({ options: { ...draft.options, soundtrackId: undefined } })
+          }
+        >
+          <AudioLines />
+          {data.assets.find((a) => a.id === draft.options.soundtrackId)?.name ??
+            "Soundtrack"}
+          <X />
+        </button>
+      )}
+      <Composer
+        models={session.connected}
+        preferences={() => setModal("preferences")}
+        key={current}
+        draft={draft}
+        update={update}
+        compact={!!latest}
+        working={working}
+        busy={busy}
+        pick={(ref) => pick(ref ? "reference" : "footage")}
+        submit={() => submit()}
+        report={report}
+      />
+    </>
   );
   return (
     <MotionConfig reducedMotion="user">
@@ -524,6 +565,9 @@ function Studio({
               subtitles={() => setModal("subtitles")}
               data={data}
               attached={[
+                ...(draft.options.soundtrackId
+                  ? [draft.options.soundtrackId]
+                  : []),
                 ...(preview?.sourceIds ?? []),
                 ...draft.sources.map((a) => a.id),
               ]}
