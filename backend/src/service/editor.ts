@@ -5,7 +5,8 @@ import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
 import { readSkills, resolveSkills } from "./skills.js";
-import { directEdit } from "./director.js";
+import { directEdit, previousDecision, saveDecision } from "./director.js";
+import { previousCut, timelineDuration } from "./timing.js";
 import { inspectAccount, type Provider } from "./accounts.js";
 import { planEdits, type Plan } from "./planner.js";
 import {
@@ -34,6 +35,7 @@ async function edit(
   let cutawayOrder: number[] = [];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
+  let savedCut: ReturnType<typeof previousCut>;
   const framing: Framing = new Map();
   const portraitSources = () =>
     assets.filter(
@@ -89,11 +91,26 @@ async function edit(
       "Interpreting the edit",
       async () => {
         const previous = await db.run.findMany({
-          where: { projectId: run.projectId, status: { not: "failed" } },
+          where: {
+            projectId: run.projectId,
+            status: { not: "failed" },
+          },
           orderBy: { startedAt: "asc" },
-          select: { prompt: true },
+          select: {
+            id: true,
+            status: true,
+            prompt: true,
+            sourceIds: true,
+            referenceId: true,
+            options: true,
+            timeline: true,
+          },
         });
         const prompts = previous.map((p) => p.prompt);
+        savedCut = previousCut(
+          previous.filter((p) => p.status === "completed").reverse(),
+          { ...run, options },
+        );
         const intended = planEdits(prompts, "natural", reference);
         const platform =
           options.platform === "auto" ? intended.platform : options.platform;
@@ -117,6 +134,32 @@ async function edit(
           assets.slice(1).map((a) => a.name),
           signal,
         );
+        if (savedCut) {
+          const saved = previousDecision(savedCut.prior.options);
+          if (saved) {
+            cutawayOrder = saved.order;
+            plan.broll = saved.broll;
+            if (
+              !/grade|colou?r|warm|cool|cinema|monochrome|natural/i.test(
+                run.prompt,
+              )
+            )
+              plan.style = saved.style;
+            if (!/clean|noise|voice|dialogue|audio/i.test(run.prompt))
+              plan.clean = saved.clean;
+            if (!/mute|silent|no audio|remove audio/i.test(run.prompt))
+              plan.mute = saved.mute;
+            if (!/caption|subtitle/i.test(run.prompt))
+              plan.captions = saved.captions;
+            if (!/fade/i.test(run.prompt)) plan.fade = saved.fade;
+            if (!/zoom|punch|push.in|pull.out/i.test(run.prompt))
+              plan.zoom = saved.zoom;
+            if (!/sfx|sound|shutter|whoosh/i.test(run.prompt))
+              plan.sfx = saved.sfx;
+          }
+          plan.speed = savedCut.speed;
+          plan.removeFillers = false;
+        }
         if (options.ranges) plan.broll = false;
         if (look && !audio.length && assets.length > 1 && !plan.broll)
           plan.referenceCuts = look.cuts;
@@ -149,6 +192,18 @@ async function edit(
       "CUT",
       "Selecting clip ranges",
       async () => {
+        if (savedCut) {
+          clips = savedCut.clips;
+          return (
+            "Preserved " +
+            clips.length +
+            " saved ranges at " +
+            plan.speed +
+            "× (" +
+            timelineDuration(clips).toFixed(2) +
+            "s)."
+          );
+        }
         if (options.ranges) {
           clips = manualTimeline(options.ranges, plan.speed);
           return (
@@ -230,7 +285,9 @@ async function edit(
       "ADD",
       "Arranging footage",
       async () => {
+        timelineDuration(clips);
         await updateRun(run.id, {
+          options: { ...options, decision: saveDecision(plan, cutawayOrder) },
           timeline: clips.map((c) => ({
             ...c,
             end: c.start + c.duration * plan.speed,

@@ -27,6 +27,7 @@ export async function updateRun(
   id: string,
   data: Partial<Pick<Run, "preview" | "status" | "completedAt">> & {
     timeline?: object[];
+    options?: object;
   },
 ) {
   const run = await db.run.update({ where: { id }, data });

@@ -27,6 +27,14 @@ Required fields: style (cinematic|warm|cool|mono|natural), zoom (off|in|out|impa
 removePauses, clean, fade, broll, sfx, captions, mute (all booleans), order (array of unique 1-based B-roll indexes, best matches first, [] when unused).
 Use only the listed fields. Use broll only when requested and cutaways are available. The main clip is never B-roll.\n`;
 
+export function saveDecision(plan: Plan, order: number[]) {
+  return decision.strip().parse({ ...plan, order });
+}
+
+export function previousDecision(options: unknown) {
+  return z.object({ decision }).safeParse(options).data?.decision;
+}
+
 export function parseDecision(text: string) {
   try {
     return decision.parse(
@@ -90,7 +98,7 @@ export async function directEdit(
         signal,
       });
     }
-    const baseline = decision.strip().parse({ ...plan, order: [] });
+    const baseline = saveDecision(plan, []);
     const cli = launch(model, args, 120000, signal, cwd);
     const result = await new Promise<string>((resolve, reject) => {
       let output = "";

@@ -1,4 +1,5 @@
 import type { Zoom } from "./motion.js";
+import { requestedDuration } from "./timing.js";
 type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
 export type Platform = "original" | "reels" | "shorts";
 
@@ -114,11 +115,7 @@ export function planEdits(
     )
       speed = 0.75;
     if (/normal speed/.test(text)) speed = 1;
-    const seconds = text.match(
-      /\b(\d{1,4}(?:\.\d+)?)\s*[- ]?(?:s|sec|secs|seconds?)\b/,
-    );
-    if (seconds) limit = Math.max(0.25, Number(seconds[1]));
-    if (/full length|untrim/.test(text)) limit = Infinity;
+    limit = requestedDuration(text) ?? limit;
     if (/silence|pauses|dead air|quiet parts/.test(text))
       removePauses = !/keep (the )?(silence|pauses)/.test(text);
     if (/clean|denoise|dialogue|normalize/.test(text)) clean = true;
