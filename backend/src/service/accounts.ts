@@ -25,21 +25,36 @@ function executable(model: Provider) {
       process.arch === "arm64"
         ? "aarch64-pc-windows-msvc"
         : "x86_64-pc-windows-msvc";
-    folders.push(
-      join(
-        process.env.APPDATA ?? homedir(),
-        "npm",
-        "node_modules",
-        "@openai",
-        "codex",
-        "node_modules",
-        "@openai",
-        "codex-win32-" + process.arch,
-        "vendor",
-        triple,
-        "bin",
-      ),
+    const npmBin = join(
+      process.env.APPDATA ?? homedir(),
+      "npm",
+      "node_modules",
+      "@openai",
+      "codex",
+      "node_modules",
+      "@openai",
+      "codex-win32-" + process.arch,
+      "vendor",
+      triple,
+      "bin",
     );
+    // Prefer the active editor's model catalog over a stale global npm copy.
+    const extensions = join(
+      homedir(),
+      ".vscode",
+      "extensions",
+      "openai.chatgpt-",
+    );
+    const editorBin = folders.find(
+      (dir) =>
+        dir.toLowerCase().startsWith(extensions.toLowerCase()) &&
+        existsSync(join(dir, filename)),
+    );
+    const npmIndex = folders.findIndex(
+      (dir) => dir.toLowerCase() === npmBin.toLowerCase(),
+    );
+    if (editorBin && npmIndex >= 0) folders[npmIndex] = editorBin;
+    folders.push(npmBin);
   }
   return folders
     .filter(Boolean)
@@ -92,7 +107,7 @@ export function verifyIdentity(model: Provider, result: unknown): Availability {
 async function readCodex() {
   const cli = launch(
     "Codex",
-    ["app-server", "--forced-login-method", "chatgpt"],
+    ["app-server", "-c", 'forced_login_method="chatgpt"'],
     12000,
   );
   const lines = createInterface({ input: cli.stdout });

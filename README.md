@@ -32,6 +32,8 @@ Open [Filmrail](http://127.0.0.1:3000) or [port 3001](http://127.0.0.1:3001) if 
 
 Run the API as the same desktop user who runs the CLI. Install a current [Codex CLI](https://developers.openai.com/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup). Sign in using the official tool in a terminal with `codex login` or `claude auth login`. Select **Check again** in Filmrail and choose your signed-in account. You can skip the terminal step if already signed in.
 
+On Windows, when the VS Code OpenAI extension and the global npm Codex binary are both on PATH, Filmrail prefers the extension over the npm copy for both sign-in and planning. This keeps the editor and planner on the same model catalog. If running from a separate terminal, keep the standalone CLI up to date.
+
 - Filmrail checks [Codex account/read](https://developers.openai.com/codex/app-server) and [Claude Code auth status](https://code.claude.com/docs/en/cli-reference). It requires a native account with an email and rejects API-key sessions. It never reads CLI credential files. Each tool handles its own sign-in and usage limits.
 - If both tools report the same email, both are available in the composer. Different emails have separate projects, media, settings and skill files. Use the account button at the bottom of the sidebar to change defaults or disconnect. This ends the Filmrail session only. To sign out of a CLI, use that tool directly.
 - This is a **trusted, single-user desktop** design. Anyone with access to the running local service can use the signed-in desktop accounts. Never expose the API through a tunnel, shared computer or public host. A local session expires after 12 hours or when the API restarts.
