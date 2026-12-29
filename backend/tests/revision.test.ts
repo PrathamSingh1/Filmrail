@@ -1,3 +1,4 @@
+import { readCutawayPlan } from "../src/service/director.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -57,4 +58,23 @@ test("focus ranges stay on the output clock", () => {
     ]),
     /48-on,on-96/,
   );
+});
+test("cutaway concepts connect dialogue to filenames, then compare visual similarity", () => {
+  const { tags, text } = readCutawayPlan(
+    JSON.stringify({ keywords: [["surf", "waves"], ["rain"]], order: [2, 1] }),
+  );
+  assert.deepEqual(JSON.parse(text), { order: [2, 1] });
+  const assets = ["coast", "clouds"].map((id, i) => ({
+    id,
+    name: id + ".mp4",
+    tags: tags[i],
+    duration: 4,
+    distance: 1 - i,
+  }));
+  assert.equal(placeInserts(assets, [], 6)[0].id, "clouds");
+  assert.equal(
+    placeInserts(assets, [{ text: "waves!", start: 3 }], 6)[0].id,
+    "coast",
+  );
+  assert.throws(() => readCutawayPlan(JSON.stringify({ keywords: [[1]] })));
 });

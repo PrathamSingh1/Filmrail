@@ -6,7 +6,12 @@ import { performSteps, streams, updateRun } from "../repository/history.js";
 import type { Asset, Run } from "../generated/prisma/client.js";
 import { editOptions, type Instruction } from "../validation/input.js";
 import { readSkills, resolveSkills } from "./skills.js";
-import { directEdit, previousDecision, saveDecision } from "./director.js";
+import {
+  cutawayTags,
+  directEdit,
+  previousDecision,
+  saveDecision,
+} from "./director.js";
 import { previousCut, timelineDuration } from "./timing.js";
 import { inspectAccount, type Provider } from "./accounts.js";
 import { planEdits, type Plan } from "./planner.js";
@@ -19,7 +24,7 @@ import {
 } from "./render.js";
 import { cameraRequest, impactTimes } from "./motion.js";
 import { frameSources, type Framing } from "./framing.js";
-import { matchColor, sampleLook } from "./reference.js";
+import { lookDistance, matchColor, sampleLook } from "./reference.js";
 import { captionCues, captionTrack, type Word } from "./captions.js";
 import { alignSubtitles, formatSrt } from "./subtitles.js";
 
@@ -34,6 +39,8 @@ async function edit(
   const audio = assets.filter((a) => a.hasAudio);
   let plan: Plan;
   let cutawayOrder: number[] = [];
+  let tags: string[][] = [];
+  let appliedStyle: Instruction["options"]["stylePad"];
   let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
   let clips: Clip[];
   let savedCut: ReturnType<typeof previousCut>;
@@ -131,6 +138,28 @@ async function edit(
         );
         const saved =
           savedCut && previousDecision(savedCut.prior.options, priorPlan);
+        const priorOptions = savedCut?.prior.options as
+          | {
+              tags?: unknown;
+              appliedStyle?: unknown;
+              stylePad?: unknown;
+              captionWords?: number;
+            }
+          | undefined;
+        appliedStyle =
+          options.stylePad ??
+          editOptions.shape.stylePad.parse(
+            priorOptions?.appliedStyle ?? priorOptions?.stylePad,
+          );
+        if (saved) {
+          tags = cutawayTags.parse(priorOptions?.tags ?? []);
+          if (
+            (priorOptions?.captionWords === 1 ||
+              priorOptions?.captionWords === 2) &&
+            !/captions?|subtitles?|words?/i.test(run.prompt)
+          )
+            plan.captionWords = priorOptions.captionWords;
+        }
         const previousCamera = { ...priorPlan, ...saved };
         const camera = cameraRequest(run.prompt, previousCamera);
         if (
@@ -152,8 +181,8 @@ async function edit(
           const { order, ...settings } = saved;
           Object.assign(plan, settings);
           cutawayOrder = order;
-        } else
-          cutawayOrder = await directEdit(
+        } else {
+          const result = await directEdit(
             model,
             plan,
             directions,
@@ -161,12 +190,16 @@ async function edit(
             signal,
             saved,
           );
+          cutawayOrder = result.order;
+          if (!saved) tags = result.tags;
+        }
         if (savedCut) {
           plan.speed = savedCut.speed;
           plan.removeFillers = false;
         }
         if (options.ranges) plan.broll = false;
         if (options.stylePad) applyStyle(plan, options.stylePad);
+        else if (appliedStyle) plan.matchReference = false;
         if (options.brand) {
           plan.sfPro = options.brand.font === "SF Pro Display";
           plan.uppercase = options.brand.uppercase;
@@ -174,12 +207,27 @@ async function edit(
         Object.assign(plan, camera);
         if (
           options.marks?.length &&
+          /shutter|sweep|whoosh|transition sound/i.test(run.prompt) &&
+          plan.effects.cue !== null
+        ) {
+          plan.effects.cue = {
+            kind: /shutter/i.test(run.prompt) ? "shutter" : "sweep",
+            time: options.marks[0].time,
+          };
+        }
+        if (
+          options.marks?.length &&
           /zoom|punch|focus|push in/i.test(run.prompt) &&
           camera.zoom !== "off"
         ) {
           plan.focus = options.marks;
           plan.zoom = "impact";
-        } else if (savedCut && saved && !camera.zoom) {
+        } else if (
+          savedCut &&
+          saved &&
+          plan.zoom === "impact" &&
+          !camera.zoom
+        ) {
           plan.focus = editOptions.shape.marks.parse(
             (savedCut.prior.options as { focus?: unknown })?.focus,
           );
@@ -328,6 +376,9 @@ async function edit(
         await updateRun(run.id, {
           options: {
             ...options,
+            appliedStyle,
+            tags,
+            captionWords: plan.captionWords,
             focus: plan.focus,
             decision: saveDecision(plan, cutawayOrder),
           },
@@ -363,15 +414,26 @@ async function edit(
             ...assets.slice(1),
           ]),
         ];
+        // Keep footage and dialogue local. The CLI only expands the supplied filenames.
+        const ranked = [];
+        const target = look ?? (await sampleLook(assets[0].id, signal, 3));
+        for (const candidate of candidates) {
+          const sample = await sampleLook(candidate.id, signal, 3);
+          ranked.push({
+            ...candidate,
+            tags: tags[assets.indexOf(candidate) - 1],
+            distance: lookDistance(sample, target),
+          });
+        }
         const inserts = placeInserts(
-          candidates,
+          ranked,
           words,
           duration,
-          options.stylePad?.pace,
+          appliedStyle?.pace,
         );
         plan.inserts = inserts;
         return (
-          "Kept the main soundtrack. " +
+          "Kept the main soundtrack. Compared dialogue, filenames and sampled color. " +
           inserts
             .map(
               (i) =>

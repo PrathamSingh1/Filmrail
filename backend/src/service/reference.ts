@@ -32,7 +32,11 @@ export function measureFrames(pixels: Buffer) {
     cuts,
   };
 }
-export async function sampleLook(id: string, signal: AbortSignal) {
+export async function sampleLook(
+  id: string,
+  signal: AbortSignal,
+  seconds = 60,
+) {
   const { output } = await runTool(
     "ffmpeg",
     [
@@ -40,7 +44,7 @@ export async function sampleLook(id: string, signal: AbortSignal) {
       "error",
       ...input(file(id)),
       "-t",
-      "60",
+      String(seconds),
       "-an",
       "-vf",
       "fps=4:round=up,scale=32:18:flags=area",
@@ -70,5 +74,14 @@ export function matchColor(source: Look, target: Look) {
     shift.toFixed(3) +
     ":bm=" +
     (-shift).toFixed(3)
+  );
+}
+
+export function lookDistance(a: Look, b: Look) {
+  return (
+    (Math.abs(a.light - b.light) +
+      Math.abs(a.chroma - b.chroma) +
+      Math.abs(a.warmth - b.warmth)) /
+    255
   );
 }

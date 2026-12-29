@@ -90,6 +90,19 @@ export function parseDecision(text: string, baseline?: Decision): Decision {
     );
   }
 }
+export const cutawayTags = z
+  .array(z.array(z.string().trim().min(1).max(40)).max(8))
+  .max(11);
+export function readCutawayPlan(text: string) {
+  const result = JSON.parse(
+    text.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, ""),
+  );
+  const { keywords, ...choices } = result;
+  return {
+    tags: cutawayTags.parse(keywords ?? []),
+    text: JSON.stringify(choices),
+  };
+}
 export async function directEdit(
   model: Provider,
   plan: Plan,
@@ -136,10 +149,19 @@ export async function directEdit(
         ];
   try {
     signal.throwIfAborted();
+    const tagClips = !saved && cutaways.length > 0;
     if (model === "Codex") {
       await writeFile(
         schemaPath,
-        JSON.stringify(z.toJSONSchema(saved ? review : decision)),
+        JSON.stringify(
+          z.toJSONSchema(
+            saved
+              ? review
+              : tagClips
+                ? decision.extend({ keywords: cutawayTags })
+                : decision,
+          ),
+        ),
         {
           signal,
         },
@@ -166,6 +188,9 @@ export async function directEdit(
       cli.on("close", (code) => (code === 0 ? resolve(output) : fail()));
       cli.stdin.end(
         (saved ? reviewBrief : brief) +
+          (tagClips
+            ? "Also include keywords, an array of arrays in original cutaway order. For each filename suggest up to eight related single words that might be spoken during this shot. Use [] for unknown content. Do not infer identities.\\n"
+            : "") +
           JSON.stringify({
             baseline,
             history: directions.slice(0, -1).join("\n").slice(-22000),
@@ -174,9 +199,20 @@ export async function directEdit(
           }),
       );
     });
-    const { order, ...choices } = parseDecision(result, saved);
+    let response = { text: result, tags: [] as string[][] };
+    if (tagClips) {
+      try {
+        response = readCutawayPlan(result);
+      } catch {
+        throw Error("Unable to read the cutaway plan. Retry the edit.");
+      }
+    }
+    const { order, ...choices } = parseDecision(response.text, saved);
     Object.assign(plan, choices);
-    return [...new Set(order)].filter((n) => n <= cutaways.length);
+    return {
+      order: [...new Set(order)].filter((n) => n <= cutaways.length),
+      tags: response.tags,
+    };
   } finally {
     if (model === "Codex")
       await rm(schemaPath, { force: true }).catch(() => {});

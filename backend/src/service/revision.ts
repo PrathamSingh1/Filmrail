@@ -15,8 +15,8 @@ export function editHistory<T extends { id: string; options: unknown }>(
     if (row.id !== target) continue;
     history.unshift(row);
     const parent = (row.options as { parentId?: string } | null)?.parentId;
-    if (!parent) return [...rows.slice(0, i), ...history];
-    target = parent;
+    if (!parent && !i) return history;
+    target = parent ?? rows[i - 1].id;
   }
   throw Error("The selected parent version is unavailable.");
 }
@@ -29,6 +29,7 @@ export function applyStyle(
   plan.cycleSeconds = Number((13 - pace * 10).toFixed(2));
   plan.zoomPercent = Math.round(3 + effects * 27);
   plan.zoom = effects < 0.05 ? "off" : "cycle";
+  plan.matchReference = false;
   plan.style =
     effects > 0.55 ? (pace > 0.55 ? "warm" : "cinematic") : "natural";
   plan.fade = effects > 0.6 && pace < 0.45;
@@ -37,7 +38,13 @@ export function applyStyle(
 }
 
 export function placeInserts(
-  assets: { id: string; name: string; duration: number }[],
+  assets: {
+    id: string;
+    name: string;
+    duration: number;
+    tags?: string[];
+    distance?: number;
+  }[],
   words: { text: string; start: number }[],
   duration: number,
   pace = 0.5,
@@ -71,7 +78,9 @@ export function placeInserts(
   }));
   const matches = assets
     .map((asset, index) => {
-      const tags = normalize(asset.name.replace(/\.[^.]+$/, ""));
+      const tags = normalize(
+        [asset.name.replace(/\.[^.]+$/, ""), ...(asset.tags ?? [])].join(" "),
+      );
       const hits = transcript.filter((w) =>
         w.tokens.some((t) => tags.includes(t)),
       );
@@ -79,7 +88,10 @@ export function placeInserts(
     })
     .sort(
       (a, b) =>
-        Number(!!b.hits.length) - Number(!!a.hits.length) || a.index - b.index,
+        Number(!!b.hits.length) - Number(!!a.hits.length) ||
+        (a.asset.distance ?? 0) +
+          a.index * 0.15 -
+          ((b.asset.distance ?? 0) + b.index * 0.15),
     );
   const used = new Set<number>();
   return matches
@@ -104,7 +116,10 @@ export function placeInserts(
         name: asset.name,
         start,
         duration: length,
-        matched: !!hit,
+        matched:
+          !!hit &&
+          hit.time >= start - 0.25 &&
+          hit.time <= start + length + 0.25,
       };
     })
     .sort((a, b) => a.start - b.start);
