@@ -1,0 +1,150 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { file, input, runTool } from "../lib/media.js";
+import { mapDialogue, parseSubtitles, type Word } from "./captions.js";
+import type { Clip } from "./render.js";
+
+type Track = {
+  index: number;
+  codec_name: string;
+  disposition: { default: number; forced: number };
+};
+
+const textCodecs = new Set([
+  "mov_text",
+  "subrip",
+  "webvtt",
+  "ass",
+  "ssa",
+  "text",
+  "microdvd",
+  "sami",
+]);
+
+async function readSubtitleFile(path: string, signal: AbortSignal) {
+  try {
+    return await readFile(path, { encoding: "utf8", signal });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
+}
+
+export async function readSourceWords(
+  id: string,
+  signal: AbortSignal,
+): Promise<Word[]> {
+  signal.throwIfAborted();
+  // An explicit import takes precedence over both sidecars and embedded text.
+  const imported = await readSubtitleFile(file(id, ".words.json"), signal);
+  if (imported) return JSON.parse(imported);
+  for (const suffix of [".srt", ".vtt"]) {
+    const words = parseSubtitles(
+      await readSubtitleFile(file(id, suffix), signal),
+    );
+    if (words.length) return words;
+  }
+
+  const source = input(file(id));
+  const { output } = await runTool(
+    "ffprobe",
+    [
+      "-v",
+      "error",
+      "-select_streams",
+      "s",
+      "-show_entries",
+      "stream=index,codec_name:stream_disposition=default,forced",
+      "-of",
+      "json",
+      ...source,
+    ],
+    signal,
+  );
+  const tracks: Track[] = JSON.parse(output.toString()).streams;
+  const candidates = tracks
+    .filter((t) => textCodecs.has(t.codec_name))
+    .sort(
+      (a, b) =>
+        a.disposition.forced - b.disposition.forced ||
+        b.disposition.default - a.disposition.default,
+    );
+  for (const track of candidates) {
+    signal.throwIfAborted();
+    try {
+      const { output } = await runTool(
+        "ffmpeg",
+        [
+          "-v",
+          "error",
+          ...source,
+          "-map",
+          "0:" + track.index,
+          "-c:s",
+          "srt",
+          "-fs",
+          "2097152",
+          "-f",
+          "srt",
+          "pipe:1",
+        ],
+        signal,
+      );
+      if (output.length >= 2097152) continue;
+      const words = parseSubtitles(output.toString());
+      if (!words.length) continue;
+      // A concurrent edit may already have saved this track.
+      await writeFile(file(id, ".srt"), output, { flag: "wx" }).catch(
+        (error) => {
+          if (error.code !== "EEXIST")
+            console.warn("Could not cache source subtitles.");
+        },
+      );
+      return words;
+    } catch {
+      signal.throwIfAborted();
+      // A corrupt subtitle track should not block the next one.
+    }
+  }
+  return [];
+}
+
+export async function alignSubtitles(
+  clips: Clip[],
+  speed: number,
+  signal: AbortSignal,
+) {
+  const sources = new Set(clips.map((c) => c.assetId));
+  const transcripts = new Map<string, Word[]>();
+  for (const id of sources) {
+    try {
+      const words = await readSourceWords(id, signal);
+      if (words.length) transcripts.set(id, words);
+    } catch {
+      signal.throwIfAborted();
+      console.warn("Could not read source subtitles.");
+    }
+  }
+  signal.throwIfAborted();
+  return {
+    words: mapDialogue(clips, speed, transcripts),
+    missing: sources.size - transcripts.size,
+  };
+}
+
+export function formatSrt(cues: Word[]) {
+  const timestamp = (seconds: number) =>
+    new Date(Math.round(seconds * 1000))
+      .toISOString()
+      .slice(11, 23)
+      .replace(".", ",");
+  return cues
+    .map((cue, index) =>
+      [
+        index + 1,
+        timestamp(cue.start) + " --> " + timestamp(cue.end),
+        cue.text,
+        "",
+      ].join("\n"),
+    )
+    .join("\n");
+}

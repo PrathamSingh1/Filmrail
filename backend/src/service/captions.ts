@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { file } from "../lib/media.js";
 import type { Clip } from "./render.js";
 import type { Platform } from "./planner.js";
 
@@ -34,12 +32,6 @@ export function parseSubtitles(source: string) {
     );
   }
   return words.sort((a, b) => a.start - b.start);
-}
-export async function readWords(id: string): Promise<Word[]> {
-  const stored = await readFile(file(id, ".words.json"), "utf8").catch(
-    () => null,
-  );
-  return stored ? JSON.parse(stored) : [];
 }
 
 export function mapDialogue(

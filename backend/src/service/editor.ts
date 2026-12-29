@@ -17,13 +17,8 @@ import {
 } from "./render.js";
 import { impactTimes } from "./motion.js";
 import { matchColor, sampleLook } from "./reference.js";
-import {
-  captionCues,
-  captionTrack,
-  mapDialogue,
-  readWords,
-  type Word,
-} from "./captions.js";
+import { captionCues, captionTrack, type Word } from "./captions.js";
+import { alignSubtitles, formatSrt } from "./subtitles.js";
 
 async function edit(
   run: Run,
@@ -197,21 +192,30 @@ async function edit(
     ],
     [
       "LOOK",
-      "Locating spoken words",
+      "Checking for subtitles",
       async () => {
-        const transcripts = new Map<string, Word[]>();
-        for (const asset of assets.filter((a) =>
-          clips.some((c) => c.assetId === a.id),
-        )) {
-          transcripts.set(asset.id, await readWords(asset.id));
+        const result = await alignSubtitles(clips, plan.speed, signal);
+        words = result.words;
+        if (!words.length) {
+          const effects = [
+            plan.captions && "captions",
+            plan.zoom === "impact" && "word-triggered zoom",
+          ].filter(Boolean);
+          plan.captions = false;
+          if (plan.zoom === "impact") plan.zoom = "off";
+          return {
+            skipped:
+              "No usable subtitles in the selected footage. Continuing without " +
+              effects.join(" or ") +
+              ". You can import SRT or VTT in Media and retry.",
+          };
         }
-        words = mapDialogue(clips, plan.speed, transcripts);
-        if (!words.length && (plan.captions || plan.zoom === "impact"))
-          throw Error(
-            "Import SRT or VTT subtitles for this clip in Media, then retry the edit.",
-          );
         return (
-          words.length + " word timings aligned from the local subtitle track."
+          words.length +
+          " word timings aligned from existing subtitles." +
+          (result.missing
+            ? " Sources without usable subtitles: " + result.missing + "."
+            : "")
         );
       },
       () =>
@@ -327,6 +331,7 @@ async function edit(
             last.offset + last.duration,
           );
           if (cues.length) {
+            await writeFile(file(run.id, ".srt"), formatSrt(cues), { signal });
             await writeFile(
               file(run.id, ".ass"),
               captionTrack(
@@ -345,14 +350,14 @@ async function edit(
                   ? "one word per cue"
                   : "up to two words per cue"),
             );
-          } else notes.push("No speech found to caption");
+          } else notes.push("No subtitle cues overlap the cut.");
         }
         return notes.join("\n");
       },
       () =>
         plan.title || plan.fade || plan.captions || plan.zoom !== "off"
           ? undefined
-          : "No text or motion requested.",
+          : "No text or motion to apply.",
     ],
     [
       "AUDIO",

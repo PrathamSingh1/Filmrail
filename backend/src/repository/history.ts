@@ -1,15 +1,26 @@
 import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
+import { file } from "../lib/media.js";
 import { db } from "../lib/db.js";
 import type { Run, EditingEvent } from "../generated/prisma/client.js";
 
 export const streams = new EventEmitter();
 
-export function readHistory(projectId: string) {
-  return db.run.findMany({
+function withExports<T extends Run>(run: T) {
+  return {
+    ...run,
+    hasSubtitles:
+      run.status === "completed" && existsSync(file(run.id, ".srt")),
+  };
+}
+
+export async function readHistory(projectId: string) {
+  const runs = await db.run.findMany({
     where: { projectId },
     orderBy: { startedAt: "asc" },
     include: { events: { orderBy: { sequence: "asc" } } },
   });
+  return runs.map(withExports);
 }
 
 export async function updateRun(
@@ -19,13 +30,13 @@ export async function updateRun(
   },
 ) {
   const run = await db.run.update({ where: { id }, data });
-  streams.emit(run.projectId, { run });
+  streams.emit(run.projectId, { run: withExports(run) });
 }
 
 type Step = [
   EditingEvent["category"],
   string,
-  (report: (percent: number) => void) => Promise<string>,
+  (report: (percent: number) => void) => Promise<string | { skipped: string }>,
   (() => string | undefined)?,
 ];
 
@@ -106,7 +117,11 @@ export async function performSteps(
       const details = await step[2](report).finally(() => writing);
       if (writeError) throw writeError;
       signal.throwIfAborted();
-      await save([change(action, "completed", details)]);
+      await save([
+        typeof details === "string"
+          ? change(action, "completed", details)
+          : change(action, "skipped", details.skipped),
+      ]);
     }
     await updateRun(run.id, { status: "completed", completedAt: new Date() });
   } catch (error) {

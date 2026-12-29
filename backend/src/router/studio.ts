@@ -109,6 +109,11 @@ studio.get("/media/:id/:kind", async (req, res) => {
   if (kind === "draft" && run?.preview)
     return res.sendFile(file(key, ".draft.mp4"));
   if (run?.status === "completed") {
+    if (kind === "subtitles")
+      return res.download(
+        file(key, ".srt"),
+        "filmrail-" + key.slice(0, 8) + ".srt",
+      );
     if (kind === "download")
       return res.download(file(key), "filmrail-" + key.slice(0, 8) + ".mp4");
     if (kind === "final") return res.sendFile(file(key));
