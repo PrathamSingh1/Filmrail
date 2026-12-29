@@ -121,7 +121,7 @@ export function EditSettings({
         </div>
         {!slot ? (
           <>
-            {(Object.keys(labels) as (keyof EditOptions)[]).map((key) => (
+            {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
               <label key={key}>
                 {labels[key]}
                 <select

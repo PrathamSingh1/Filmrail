@@ -1,3 +1,13 @@
+import { Review } from "./Review";
+import type { Mark } from "../lib/studio";
+import { toast } from "sonner";
+import { StylePad } from "./StylePad";
+import {
+  startedActions,
+  durationOf,
+  request,
+  type StylePoint,
+} from "../lib/studio";
 import { useState, useRef, useEffect } from "react";
 import { gsap } from "gsap";
 import { Scrubber } from "./Scrubber";
@@ -29,42 +39,58 @@ import {
   type SourceRange,
 } from "../lib/studio";
 
-function Wave() {
+function Matrix({ progress, reveal }: { progress: number; reveal: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (!ctx) return;
-    const draw = (time: number) => {
-      ctx.clearRect(0, 0, 260, 60);
-      for (let i = 0; i < 52; i++) {
-        const amplitude = Math.sin((i * Math.PI) / 52);
-        const h =
-          3 +
-          amplitude *
-            (18 +
-              10 * Math.cos(i * 0.63 + time * 6) +
-              12 * Math.sin(i * 0.32 - time * 4));
-        ctx.fillStyle = "rgba(242,244,255," + (0.35 + 0.65 * amplitude) + ")";
-        ctx.fillRect(i * 5, 30 - h / 2, 2, h);
+    const canvas = ref.current!,
+      ctx = canvas.getContext("2d")!;
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const draw = (t: number) => {
+      const cols = 30,
+        rows = 53;
+      ctx.clearRect(0, 0, 300, 530);
+      for (let x = 0; x < cols; x++) {
+        const wave =
+          1.6 * Math.sin(x * 0.35 + t * 2) + 0.9 * Math.cos(x * 0.71 - t * 3);
+        const level = Math.round(
+          (reveal ? 1 - progress : progress) * rows + wave,
+        );
+        for (let y = 0; y < rows; y++) {
+          const d = level - y;
+          if (d <= 0 && reveal) continue;
+          ctx.fillStyle =
+            d <= 0
+              ? "#242429"
+              : d <= 2
+                ? "hsl(" + ((323 + x * 2 + t * 15) % 360) + " 64% 68%)"
+                : "hsl(240 4% " + (11 + (12 * y) / rows) + "%)";
+          const size = d <= 0 ? 1.5 : 8;
+          ctx.fillRect(
+            x * 10 + 5 - size / 2,
+            525 - y * 10 - size / 2,
+            size,
+            size,
+          );
+        }
       }
     };
-    draw(0);
-    const preference = matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => {
       gsap.ticker.remove(draw);
-      if (!preference.matches && !document.hidden) gsap.ticker.add(draw);
-      else draw(0);
+      draw(0);
+      if (!motion.matches && !document.hidden) gsap.ticker.add(draw);
     };
     sync();
-    preference.addEventListener("change", sync);
+    motion.addEventListener("change", sync);
     document.addEventListener("visibilitychange", sync);
     return () => {
       gsap.ticker.remove(draw);
-      preference.removeEventListener("change", sync);
+      motion.removeEventListener("change", sync);
       document.removeEventListener("visibilitychange", sync);
     };
-  }, []);
-  return <canvas width="260" height="60" ref={ref} aria-hidden />;
+  }, [progress, reveal]);
+  return (
+    <canvas className="matrix" width={300} height={530} ref={ref} aria-hidden />
+  );
 }
 
 const icons = {
@@ -83,7 +109,10 @@ const titles = {
 
 function Action({ event, run }: { event: EditingEvent; run: Run }) {
   const Icon = icons[event.status];
-  const skippedAfterCheck = event.status === "skipped" && event.startedAt && run.status !== "superseded";
+  const skippedAfterCheck =
+    event.status === "skipped" &&
+    event.startedAt &&
+    run.status !== "superseded";
   return (
     <details
       className={"action " + event.status}
@@ -136,19 +165,21 @@ function Turn({
   assets: Asset[];
   select: (id: string) => void;
 }) {
-  const [open, setOpen] = useState(latest);
-  const [showSkipped, setShowSkipped] = useState(false);
-  const skipped =
-    run.status === "completed"
-      ? run.events.filter((e) => e.status === "skipped" && !e.startedAt).length
-      : 0;
-  const visible =
-    skipped && !showSkipped
-      ? run.events.filter((e) => e.status !== "skipped" || e.startedAt)
-      : run.events;
+  const [open, setOpen] = useState(
+    run.status === "running" || run.status === "failed",
+  );
+  const visible = startedActions(run);
+  const skipped = run.events.filter(
+    (e) => !e.startedAt && e.status === "skipped",
+  );
+  const seconds = run.completedAt
+    ? (Date.parse(run.completedAt) - Date.parse(run.startedAt)) / 1000
+    : 0;
+  const done = run.status === "completed";
+  const decision = run.options?.decision;
   useEffect(() => {
-    setOpen(latest);
-  }, [latest]);
+    setOpen(run.status === "running" || run.status === "failed");
+  }, [run.status]);
   return (
     <article className="turn">
       <header className="turn-meta">
@@ -176,53 +207,118 @@ function Turn({
           })}
         </div>
         <p>{run.prompt}</p>
+        {run.options?.marks?.map((m, i) => (
+          <small key={i}>
+            Mark {i + 1} · {clock(m.time)} {m.end && "– " + clock(m.end)}{" "}
+          </small>
+        ))}
       </div>
-      <button
-        className="feed-title"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-      >
-        {run.status === "running" ? (
-          <LoaderCircle className="spin" />
-        ) : run.status === "completed" ? (
-          <CircleCheck className="complete-icon" />
-        ) : run.status === "failed" ? (
-          <CircleAlert className="failure-icon" />
-        ) : (
-          <Minus />
-        )}
-        <strong>{titles[run.status]}</strong>
-        <span>
-          {run.events.length === 1
-            ? "1 action"
-            : run.events.length + " actions"}
+      <div className="effort-label">Effort {run.effort}</div>
+      <div className="feed-box">
+        <button
+          className="feed-title"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {run.status === "running" ? (
+            <LoaderCircle className="spin" />
+          ) : run.status === "completed" ? (
+            <CircleCheck className="complete-icon" />
+          ) : run.status === "failed" ? (
+            <CircleAlert className="failure-icon" />
+          ) : (
+            <Minus />
+          )}
+          <strong>
+            {done ? "Worked for " + clock(seconds) : titles[run.status]}
+          </strong>
+          <span>
+            {visible.length === 1 ? "1 action" : visible.length + " actions"}
+          </span>
+          <ChevronDown />
+        </button>
+        <span className="sr-only" role="status">
+          {visible.at(-1)?.title}
         </span>
-        <ChevronDown />
-      </button>
-      {open && (
-        <>
-          <div className="activity">
-            {visible.map((e) => (
-              <Action key={e.id} event={e} run={run} />
-            ))}
+        <div className="steps" aria-hidden>
+          {visible.map((e) => (
+            <i
+              key={e.id}
+              data-kind={e.category}
+              className={e.status}
+              title={e.title}
+            />
+          ))}
+        </div>
+        {open && (
+          <>
+            <div className="activity">
+              {visible.map((e) => (
+                <Action key={e.id} event={e} run={run} />
+              ))}
+            </div>
+            {done && !!skipped.length && (
+              <details className="skipped-list">
+                <summary>{skipped.length} skipped</summary>
+                {skipped.map((e) => (
+                  <Action key={e.id} event={e} run={run} />
+                ))}
+              </details>
+            )}
+          </>
+        )}
+      </div>
+      {done && (
+        <div className="answer">
+          <button onClick={() => select(run.id)}>
+            v{version} · {clock(durationOf(run))} · {run.timeline?.length} clips{" "}
+            <ArrowUpRight />
+          </button>
+          {decision && (
+            <p>
+              {decision.style.charAt(0).toUpperCase() + decision.style.slice(1)}{" "}
+              grade
+              {decision.zoom !== "off"
+                ? " · " + decision.zoomPercent + "% " + decision.zoom + " zoom"
+                : ""}
+              {run.hasSubtitles ? " · timed captions" : ""}
+              {decision.mute
+                ? " · muted"
+                : decision.clean
+                  ? " · dialogue cleanup"
+                  : ""}
+            </p>
+          )}
+          <p>
+            {run.events.findLast((e) => e.category === "EXPORT")?.description}
+          </p>
+          <div className="result-card">
+            <video
+              controls
+              playsInline
+              src={media(run.id, "final") + "#t=0.05"}
+              preload={latest ? "metadata" : "none"}
+              aria-label={"Version " + version + " result"}
+            />
+            <div>
+              <strong>Filmrail-v{version}.mp4</strong>
+              <small>Video · {clock(durationOf(run))}</small>
+            </div>
+            <footer>
+              <a href={media(run.id, "download")}>Save…</a>
+              <button
+                onClick={() =>
+                  request("/media/" + run.id + "/reveal", {}).catch(() =>
+                    toast.error("Could not open the media folder."),
+                  )
+                }
+              >
+                Show in folder
+              </button>
+              <button onClick={() => select(run.id)}>View v{version}</button>
+            </footer>
           </div>
-          {!!skipped && (
-            <button
-              className="skipped-switch"
-              aria-expanded={showSkipped}
-              onClick={() => setShowSkipped(!showSkipped)}
-            >
-              <ChevronDown />
-              {showSkipped ? "Hide" : "Show"} {skipped} skipped{" "}
-              {skipped === 1 ? "action" : "actions"}
-            </button>
-          )}
-          {!latest && run.status === "completed" && (
-            <button className="soft" onClick={() => select(run.id)}>
-              View this version <ArrowUpRight />
-            </button>
-          )}
-        </>
+        </div>
       )}
     </article>
   );
@@ -232,45 +328,99 @@ export function Conversation({
   runs,
   assets,
   select,
+  selected,
+  style,
+  change,
+  make,
+  save,
+  busy,
 }: {
   runs: Run[];
   assets: Asset[];
   select: (id: string) => void;
+  selected: Run;
+  style?: StylePoint;
+  change: (point?: StylePoint) => void;
+  make: () => void;
+  save: () => void;
+  busy: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
   const last = runs.at(-1)!;
+  const count = startedActions(last).length;
   useEffect(() => {
-    ref.current?.lastElementChild?.scrollIntoView({ block: "start" });
-  }, [last.id]);
+    follow.current = true;
+  }, [last.id, selected.id]);
+  useEffect(() => {
+    const node = ref.current!;
+    function scroll() {
+      if (follow.current) node.scrollTop = node.scrollHeight;
+    }
+    scroll();
+    const observer = new ResizeObserver(scroll);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [last.id, last.status, count, selected.id]);
   return (
-    <div className="conversation" ref={ref}>
-      {runs.map((r, index) => (
+    <div
+      className="conversation"
+      ref={ref}
+      onScroll={(e) => {
+        const n = e.currentTarget;
+        follow.current = n.scrollHeight - n.scrollTop - n.clientHeight < 60;
+      }}
+    >
+      {runs.map((run, i) => (
         <Turn
-          key={r.id}
-          run={r}
-          version={index + 1}
-          latest={last === r}
+          key={run.id}
+          run={run}
+          latest={last === run}
+          version={i + 1}
           assets={assets}
           select={select}
         />
       ))}
+      {selected.status === "completed" && (
+        <>
+          <div className="next-edit">
+            <p>Tell me what to change, or point at the video.</p>
+            <button className="soft" onClick={save}>
+              Save v{runs.indexOf(selected) + 1} as a template
+            </button>
+          </div>
+          <StylePad
+            key={selected.id}
+            base={selected.options?.appliedStyle ?? selected.options?.stylePad}
+            point={style}
+            change={change}
+            make={make}
+            version={runs.length + 1}
+            busy={busy}
+          />
+        </>
+      )}
     </div>
   );
 }
 
 export function Preview({
+  marks,
+  mark,
+  post,
   applyCuts,
   busy,
   run,
   assets,
-  latest,
   versions,
   select,
 }: {
   run: Run;
   assets: Asset[];
-  latest: boolean;
   versions: Run[];
+  marks: Mark[];
+  mark: (m: Mark) => void;
+  post: () => void;
   select: (id: string) => void;
   applyCuts: (ranges: SourceRange[] | null) => void;
   busy: boolean;
@@ -333,45 +483,71 @@ export function Preview({
   const finished = run.events.filter(
     (e) => e.status === "completed" || e.status === "skipped",
   ).length;
+  const [aspect, setAspect] = useState("");
+  const [showMedia, setShowMedia] = useState(false);
+  const video = (
+    <video
+      key={src}
+      poster={original ? media(run.sourceIds[source], "poster") : undefined}
+      src={src}
+      controls={original || !done}
+      playsInline
+      preload="auto"
+      ref={player}
+      onLoadedMetadata={(event) => {
+        const ratio =
+          event.currentTarget.videoWidth / event.currentTarget.videoHeight;
+        setAspect(
+          Math.abs(ratio - 9 / 16) < 0.01
+            ? "9:16"
+            : Math.abs(ratio - 16 / 9) < 0.01
+              ? "16:9"
+              : ratio.toFixed(2) + "∶1",
+        );
+        const pending = pendingSeek.current;
+        if (!pending) return;
+        pendingSeek.current = null;
+        const video = event.currentTarget;
+        video.currentTime = Math.min(pending.time, video.duration);
+        if (pending.play) void video.play().catch(() => {});
+      }}
+      aria-label="Video preview"
+    />
+  );
   return (
     <section className="preview">
       <div className="preview-tools">
-        <div className="toggle">
-          <button aria-pressed={original} onClick={() => switchView(true)}>
-            Before
-          </button>
-          <button
-            disabled={!hasEdit}
-            aria-pressed={!original}
-            onClick={() => switchView(false)}
+        <label className="version-picker">
+          <History />
+          <select
+            aria-label="Preview version"
+            value={run.id}
+            onChange={(e) =>
+              select(
+                e.target.value === versions.at(-1)?.id ? "" : e.target.value,
+              )
+            }
           >
-            {done ? "After" : "Preview"}
+            {versions.map((item, index) => (
+              <option key={item.id} value={item.id}>
+                v{index + 1} · {item.prompt.slice(0, 32)}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+        <small className="spec">
+          {aspect} · {clock(durationOf(run))}
+        </small>
+        <div className="spacer" />
+        <div className="toggle">
+          <button aria-pressed={!showMedia} onClick={() => setShowMedia(false)}>
+            Video
+          </button>
+          <button aria-pressed={showMedia} onClick={() => setShowMedia(true)}>
+            Media
           </button>
         </div>
-        <div className="spacer" />
-        {versions.length > 1 && (
-          <label className="version-picker">
-            <History />
-            <select
-              aria-label="Preview version"
-              value={run.id}
-              onChange={(e) =>
-                select(
-                  e.target.value === versions.at(-1)?.id ? "" : e.target.value,
-                )
-              }
-            >
-              {versions.map((item, index) => (
-                <option key={item.id} value={item.id}>
-                  {index === versions.length - 1
-                    ? "Latest"
-                    : "Version " + (index + 1)}
-                </option>
-              ))}
-            </select>
-            <ChevronDown />
-          </label>
-        )}
         {done && run.hasSubtitles && (
           <a
             className="subtitle-download"
@@ -384,34 +560,59 @@ export function Preview({
           </a>
         )}
         {done && (
-          <a className="export" href={media(run.id, "download")}>
+          <a
+            className="export"
+            title="Export MP4"
+            aria-label="Export MP4"
+            href={media(run.id, "download")}
+          >
             <Download />
-            Export
+            <span>Export</span>
           </a>
+        )}
+        {done && (
+          <button className="paper" onClick={post}>
+            Post
+          </button>
         )}
       </div>
       <div className="screen">
-        <video
-          key={src}
-          poster={original ? media(run.sourceIds[source], "poster") : undefined}
-          src={src}
-          controls
-          playsInline
-          preload="auto"
-          ref={player}
-          onLoadedMetadata={(event) => {
-            const pending = pendingSeek.current;
-            if (!pending) return;
-            pendingSeek.current = null;
-            const video = event.currentTarget;
-            video.currentTime = Math.min(pending.time, video.duration);
-            if (pending.play) void video.play().catch(() => {});
-          }}
-          aria-label="Video preview"
-        />
-        {working && (
-          <div className="processing">
-            <Wave />
+        {showMedia ? (
+          <div className="source-browser">
+            {run.sourceIds.map((id, i) => (
+              <button
+                key={id}
+                onClick={() => {
+                  setSource(i);
+                  setBefore(true);
+                  setShowMedia(false);
+                }}
+              >
+                <img alt="" src={media(id, "poster")} />
+                <span>{assets.find((a) => a.id === id)?.name}</span>
+              </button>
+            ))}
+          </div>
+        ) : done && !original ? (
+          <Review key={src} player={player} marks={marks} mark={mark}>
+            {video}
+          </Review>
+        ) : (
+          video
+        )}
+        {working && !before && !showMedia && (
+          <div className={"generation" + (run.preview ? " reveal" : "")}>
+            <Matrix
+              progress={
+                run.preview
+                  ? (active?.progress ?? 0) / 100
+                  : (finished + (active?.progress ?? 0) / 100) /
+                    (run.events.length || 1)
+              }
+              reveal={run.preview}
+            />
+            <strong>Working for {clock(elapsed)}</strong>
+            <small>{active?.title ?? "Preparing your edit…"}</small>
           </div>
         )}
       </div>
@@ -433,6 +634,27 @@ export function Preview({
         </div>
       )}
       <div className="stage">
+        <div className="toggle">
+          <button
+            aria-pressed={original && (!working || before)}
+            onClick={() => {
+              setShowMedia(false);
+              working ? setBefore(true) : switchView(true);
+            }}
+          >
+            Before
+          </button>
+          <button
+            disabled={!hasEdit && !working}
+            aria-pressed={working ? !before : !original}
+            onClick={() => {
+              setShowMedia(false);
+              working ? setBefore(false) : switchView(false);
+            }}
+          >
+            {done ? "After" : "Preview"}
+          </button>
+        </div>
         {working ? (
           <ScanLine />
         ) : done ? (
@@ -481,13 +703,13 @@ export function Preview({
             </small>
           </button>
           <div hidden={!timeline}>
-            {timeline && !original && done && (
+            {timeline && !original && done && !showMedia && (
               <Scrubber key={src} player={player} />
             )}
             <Timeline
               run={run}
               assets={assets}
-              canEdit={done && latest && !busy}
+              canEdit={done && !busy}
               apply={applyCuts}
               playhead={() =>
                 original ? NaN : (player.current?.currentTime ?? 0)

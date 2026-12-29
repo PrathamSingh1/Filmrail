@@ -1,6 +1,15 @@
 "use client";
+import {
+  LibraryTools,
+  type Tool,
+  type Template,
+} from "../components/LibraryTools";
+import { templateBrief, editDefaults, type Brand } from "../lib/studio";
+
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
+  SlidersHorizontal,
+  History,
   CircleHelp,
   HardDrive,
   Clapperboard,
@@ -17,6 +26,7 @@ import { AccountGate } from "../components/Account";
 import { Composer, FootageShelf } from "../components/Composer";
 import { Dialog, Sidebar, type Modal } from "../components/Sidebar";
 import { Conversation, Preview } from "../components/Editor";
+import { StylePad } from "../components/StylePad";
 import { EditSettings } from "../components/EditSettings";
 import {
   api,
@@ -65,6 +75,10 @@ function Studio({
   const [histories, setHistories] = useState<Record<string, Run[]>>({});
   const [selection, setSelection] = useState("");
   const [defaults, setDefaults] = useState<Defaults>(initialDefaults);
+  const [showStyle, setShowStyle] = useState(false);
+  const [tool, setTool] = useState<Tool | null>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
+  const [brand, setBrand] = useState<Brand>();
   const [modal, setModal] = useState<Modal>(null);
   const [busy, setBusy] = useState(false);
   const [reconnect, setReconnect] = useState(0);
@@ -115,6 +129,17 @@ function Studio({
   }, []);
   useEffect(() => {
     refresh();
+    try {
+      setTemplates(
+        JSON.parse(localStorage.getItem(storageKey + "-templates") ?? "[]"),
+      );
+      setBrand(
+        JSON.parse(localStorage.getItem(storageKey + "-brand") ?? "null") ??
+          undefined,
+      );
+    } catch {
+      report("Could not read saved templates or brand settings.");
+    }
     const width = window.matchMedia("(max-width: 900px)");
     const resize = () => setCollapsed(width.matches);
     width.addEventListener("change", resize);
@@ -168,7 +193,7 @@ function Studio({
     update({
       model: activeModel(session, latest.model),
       effort: latest.effort,
-      options: latest.options ?? emptyDraft().options,
+      options: editDefaults(latest),
     });
   }, [latest?.id, current]);
 
@@ -197,7 +222,7 @@ function Studio({
   }
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (modal || busy) return;
+      if (tool || modal || busy) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setModal("search");
@@ -209,7 +234,7 @@ function Studio({
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
-  }, [modal, busy]);
+  }, [modal, busy, tool]);
 
   async function save(name: string, folderId: string) {
     if (modal === "settings") {
@@ -240,14 +265,14 @@ function Studio({
     const additions = assets.filter(
       (asset) =>
         !draft.sources.some((a) => asset.id === a.id) &&
-        !latest?.sourceIds.includes(asset.id),
+        !preview?.sourceIds.includes(asset.id),
     );
     if (busy) return;
     if (!additions.length) return report("This clip is already attached.");
     if (
       draft.sources.length +
         additions.length +
-        (latest?.sourceIds.length || 0) >
+        (preview?.sourceIds.length || 0) >
       12
     )
       return report("An edit supports up to 12 clips.");
@@ -263,7 +288,7 @@ function Studio({
   async function upload(files: File[], kind: typeof target.current) {
     if (!files.length || busy) return;
     const capacity =
-      12 - draft.sources.length - (latest?.sourceIds.length ?? 0);
+      12 - draft.sources.length - (preview?.sourceIds.length ?? 0);
     if (kind === "footage" && files.length > capacity)
       return report(
         capacity
@@ -316,6 +341,37 @@ function Studio({
       setBusy(false);
     }
   }
+  function chooseVersion(id: string) {
+    const version = runs.find((r) => r.id === id) ?? latest;
+    setSelection(id);
+    update({
+      options: editDefaults(version),
+      marks: [],
+      sources: [],
+      reference: undefined,
+    });
+  }
+  function saveTemplate() {
+    if (!preview) return;
+    const item = {
+      id: crypto.randomUUID(),
+      name: tab.name + " · v" + (runs.indexOf(preview) + 1),
+      prompt: templateBrief(preview, runs),
+      effort: preview.effort,
+      options: {
+        ...editDefaults(preview),
+        soundtrackId: undefined,
+        stylePad:
+          draft.options.stylePad ??
+          preview.options?.appliedStyle ??
+          preview.options?.stylePad,
+      },
+    };
+    const next = [item, ...templates];
+    localStorage.setItem(storageKey + "-templates", JSON.stringify(next));
+    setTemplates(next);
+    toast.success("Saved to Templates");
+  }
   async function submit(cuts?: SourceRange[] | null, retryPrompt?: string) {
     if (busy) return;
     if (!latest && !draft.sources.length) {
@@ -325,6 +381,12 @@ function Studio({
     const prompt =
       retryPrompt ||
       draft.prompt.trim() ||
+      (cuts === undefined && draft.options.stylePad
+        ? "Apply the selected edit style."
+        : "") ||
+      (cuts === undefined && draft.marks?.length
+        ? "Zoom in on the marked areas."
+        : "") ||
       (cuts === undefined
         ? ""
         : cuts
@@ -337,7 +399,7 @@ function Studio({
     setBusy(true);
     toast.dismiss("edit-error");
     try {
-      const sourceIds = [...(latest?.sourceIds ?? [])];
+      const sourceIds = [...(preview?.sourceIds ?? [])];
       for (const asset of draft.sources) {
         if (!asset.sample) {
           sourceIds.push(asset.id);
@@ -353,7 +415,7 @@ function Studio({
       }
       const name = tab.initial
         ? tab.name
-        : draft.prompt.trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 60);
+        : prompt.trim().split(/\s+/).slice(0, 5).join(" ").slice(0, 60);
       const project = tab.saved
         ? tab
         : await request<Project>("/projects", {
@@ -361,17 +423,25 @@ function Studio({
           });
       const run = await request<Run>("/projects/" + project.id + "/runs", {
         sourceIds,
-        referenceId: draft.reference?.id ?? latest?.referenceId ?? null,
+        referenceId: draft.reference?.id ?? preview?.referenceId ?? null,
         model: draft.model,
         effort: draft.effort,
         prompt,
         options: {
           ...draft.options,
+          brand: draft.options.brand ?? brand,
+          marks: draft.marks,
+          parentId:
+            preview?.status === "completed"
+              ? preview.id
+              : preview?.status === "failed"
+                ? preview.options?.parentId
+                : undefined,
           ranges:
             cuts === undefined
               ? draft.sources.length
                 ? undefined
-                : latest?.options?.ranges
+                : preview?.options?.ranges
               : (cuts ?? undefined),
         },
       });
@@ -384,7 +454,7 @@ function Studio({
         delete next[current];
         next[project.id] = {
           ...emptyDraft(),
-          options: draft.options,
+          options: { ...draft.options, stylePad: undefined },
           model: draft.model,
           effort: draft.effort,
         };
@@ -440,12 +510,21 @@ function Studio({
               onClick={() => setCollapsed(true)}
             />
             <Sidebar
+              tool={setTool}
+              versions={runs}
+              view={chooseVersion}
+              drop={(files) => upload(files, "library")}
+              home={() => {
+                const home = tabs.find((t) => !t.saved && !t.initial);
+                if (home) select(home.id);
+                else create();
+              }}
               tabs={tabs}
               session={session}
               subtitles={() => setModal("subtitles")}
               data={data}
               attached={[
-                ...(latest?.sourceIds ?? []),
+                ...(preview?.sourceIds ?? []),
                 ...draft.sources.map((a) => a.id),
               ]}
               toggle={() => setCollapsed(true)}
@@ -552,10 +631,31 @@ function Studio({
             ) : latest && preview ? (
               <div className="editor">
                 <div className="chat">
+                  <div className="chat-head">
+                    <strong title={tab.name}>{tab.name}</strong>
+                    <button
+                      title="Version history"
+                      className="icon"
+                      onClick={() => setTool("History")}
+                    >
+                      <History />
+                    </button>
+                    <button title="New video" className="icon" onClick={create}>
+                      <Plus />
+                    </button>
+                  </div>
                   <Conversation
+                    selected={preview}
+                    style={draft.options.stylePad}
+                    change={(stylePad) =>
+                      update({ options: { ...draft.options, stylePad } })
+                    }
+                    make={() => submit()}
+                    save={saveTemplate}
+                    busy={busy}
                     runs={runs}
                     assets={data.assets}
-                    select={setSelection}
+                    select={chooseVersion}
                   />
                   {latest.status === "failed" && !draft.prompt.trim() && (
                     <button
@@ -566,17 +666,44 @@ function Studio({
                       Retry last edit
                     </button>
                   )}
+                  {draft.marks?.length ? (
+                    <div className="mark-list">
+                      {draft.marks.map((m, i) => (
+                        <button
+                          key={i}
+                          onClick={() =>
+                            update({
+                              marks: draft.marks?.filter((_, j) => j !== i),
+                            })
+                          }
+                        >
+                          Mark {i + 1} · {m.time.toFixed(2)}s
+                          {m.end ? " – " + m.end.toFixed(2) + "s" : ""}
+                          <X />
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   {composer}
                 </div>
                 <Preview
+                  marks={draft.marks ?? []}
+                  mark={(m) => {
+                    if ((draft.marks?.length ?? 0) >= 8)
+                      return report("Use up to eight marks per change.");
+                    update({ marks: [...(draft.marks ?? []), m] });
+                    document
+                      .querySelector<HTMLTextAreaElement>(".chat textarea")
+                      ?.focus();
+                  }}
+                  post={() => setTool("Publish")}
                   applyCuts={submit}
                   busy={busy}
                   versions={runs}
-                  select={setSelection}
+                  select={chooseVersion}
                   run={preview}
                   key={preview.id}
                   assets={data.assets}
-                  latest={latest === preview}
                 />
               </div>
             ) : (
@@ -588,6 +715,25 @@ function Studio({
                       : "What are we editing?"}
                   </h1>
                   {composer}
+                  <button
+                    className="home-style"
+                    aria-expanded={showStyle}
+                    onClick={() => setShowStyle(!showStyle)}
+                  >
+                    <SlidersHorizontal />
+                    Edit style{draft.options.stylePad ? " · Custom" : ""}
+                  </button>
+                  {showStyle && (
+                    <StylePad
+                      point={draft.options.stylePad}
+                      change={(stylePad) =>
+                        update({ options: { ...draft.options, stylePad } })
+                      }
+                      busy={busy}
+                      make={() => submit()}
+                      version={1}
+                    />
+                  )}
                   <FootageShelf
                     clips={draft.sources}
                     open={open}
@@ -609,6 +755,42 @@ function Studio({
             )}
           </div>
         </div>
+        {tool && (
+          <LibraryTools
+            tool={tool}
+            close={() => setTool(null)}
+            runs={runs}
+            selected={preview}
+            choose={chooseVersion}
+            brand={brand}
+            saveBrand={(b) => {
+              if (b)
+                localStorage.setItem(storageKey + "-brand", JSON.stringify(b));
+              else localStorage.removeItem(storageKey + "-brand");
+              setBrand(b);
+              update({ options: { ...draft.options, brand: b } });
+            }}
+            assets={data.assets}
+            options={draft.options}
+            update={(options) => update({ options })}
+            templates={templates}
+            remove={(id) => {
+              const next = templates.filter((t) => t.id !== id);
+              localStorage.setItem(
+                storageKey + "-templates",
+                JSON.stringify(next),
+              );
+              setTemplates(next);
+            }}
+            apply={(template) =>
+              update({
+                prompt: template.prompt,
+                effort: template.effort,
+                options: template.options,
+              })
+            }
+          />
+        )}
         {modal === "skills" || modal === "preferences" ? (
           <EditSettings
             files={modal === "skills"}

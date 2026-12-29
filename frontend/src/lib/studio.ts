@@ -18,6 +18,9 @@ export type Asset = {
   name: string;
   duration: number;
   sample?: boolean;
+  hasAudio?: boolean;
+  width?: number;
+  height?: number;
 };
 export type Workspace = {
   projects: Project[];
@@ -25,13 +28,31 @@ export type Workspace = {
   assets: Asset[];
 };
 export type SourceRange = { assetId: string; start: number; end: number };
+export type StylePoint = { pace: number; effects: number };
+export type Mark = {
+  time: number;
+  end?: number;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+};
+export type Brand = {
+  color: string;
+  font: "Arial" | "SF Pro Display" | "Verdana";
+  uppercase: boolean;
+};
 export type EditOptions = {
+  brand?: Brand;
+  soundtrackId?: string;
+  stylePad?: StylePoint;
   priority: "auto" | "style" | "global" | "off";
   platform: "auto" | "reels" | "shorts" | "original";
   zoom: "auto" | "impact" | "in" | "out" | "cycle" | "off";
   captions: "auto" | "one" | "two" | "off";
 };
 export type Draft = {
+  marks?: Mark[];
   options: EditOptions;
   sources: Asset[];
   reference?: Asset;
@@ -55,7 +76,22 @@ export type EditingEvent = {
   completedAt?: string;
 };
 export type Run = {
-  options?: EditOptions & { ranges?: SourceRange[] };
+  options?: EditOptions & {
+    ranges?: SourceRange[];
+    marks?: Mark[];
+    parentId?: string;
+    appliedStyle?: StylePoint;
+    decision?: {
+      style: string;
+      zoom: string;
+      zoomPercent: number;
+      cycleSeconds: number;
+      clean: boolean;
+      captions: boolean;
+      mute: boolean;
+      speed: number;
+    };
+  };
   id: string;
   projectId: string;
   prompt: string;
@@ -162,14 +198,12 @@ export async function request<T>(
   });
   if (response.status === 401)
     window.dispatchEvent(new Event("filmrail-expired"));
-  const data = await response
-    .json()
-    .catch(() => ({
-      error:
-        response.status === 404
-          ? "Item unavailable in this account."
-          : "Request failed.",
-    }));
+  const data = await response.json().catch(() => ({
+    error:
+      response.status === 404
+        ? "Item unavailable in this account."
+        : "Request failed.",
+  }));
   if (!response.ok)
     throw new Error(data.error || "Request failed. Please try again.");
   return data;
@@ -213,4 +247,40 @@ export function receiveUpdate(
           : r,
       )
     : runs;
+}
+export function startedActions(run: Run) {
+  return run.events
+    .filter((e) => e.startedAt && e.status !== "pending")
+    .sort((a, b) => Date.parse(a.startedAt!) - Date.parse(b.startedAt!));
+}
+export function editDefaults(run?: Run): EditOptions {
+  const { priority, platform, zoom, captions, brand, soundtrackId } =
+    run?.options ?? emptyDraft().options;
+  return { priority, platform, zoom, captions, brand, soundtrackId };
+}
+export const durationOf = (run: Run) =>
+  run.timeline?.reduce((sum, c) => sum + c.duration, 0) ?? 0;
+
+export function templateBrief(version: Run, runs: Run[]) {
+  const prompts: string[] = [];
+  let current: Run | undefined = version;
+  for (let i = runs.indexOf(version); i >= 0 && current; i--) {
+    if (current !== runs[i]) continue;
+    if (
+      ![
+        "Apply the selected edit style.",
+        "Apply timeline edits",
+        "Reset to automatic cuts",
+      ].includes(current.prompt)
+    )
+      prompts.unshift(current.prompt);
+    const parent: string | undefined = current.options?.parentId;
+    current = parent
+      ? runs.find((r) => r.id === parent)
+      : runs
+          .slice(0, i)
+          .reverse()
+          .find((r) => r.status === "completed");
+  }
+  return prompts.join("\n").slice(-2000) || "Apply the selected edit style.";
 }

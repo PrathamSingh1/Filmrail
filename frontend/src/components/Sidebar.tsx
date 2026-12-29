@@ -1,3 +1,12 @@
+import type { Tool } from "./LibraryTools";
+import { type Run, media } from "../lib/studio";
+import {
+  House,
+  CalendarDays,
+  Sparkles,
+  Droplet,
+  AudioLines,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -10,7 +19,6 @@ import {
   Blocks,
   Grid2X2,
   List,
-  SquarePen,
   Captions,
   LogOut,
   Keyboard,
@@ -59,6 +67,11 @@ export function Logo() {
 }
 
 type Props = {
+  tool: (tool: Tool) => void;
+  versions: Run[];
+  view: (id: string) => void;
+  drop: (files: File[]) => void;
+  home: () => void;
   attached: string[];
   tabs: Tab[];
   session: Session;
@@ -73,6 +86,11 @@ type Props = {
   modal: (value: Modal) => void;
 };
 export function Sidebar({
+  tool,
+  versions,
+  view,
+  drop,
+  home,
   attached,
   tabs,
   session,
@@ -87,7 +105,13 @@ export function Sidebar({
   modal,
 }: Props) {
   const [collapsed, setCollapsed] = useState<string[]>([]);
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(true);
+  const [local, setLocal] = useState(false);
+  const projectAssets = new Set([
+    ...attached,
+    ...versions.flatMap((r) => [...r.sourceIds, r.referenceId]),
+  ]);
+  const outputs = versions.filter((r) => r.status === "completed");
   const [showSamples, setShowSamples] = useState(false);
   const [library, setLibrary] = useState(true);
   const [projects, setProjects] = useState(true);
@@ -126,17 +150,33 @@ export function Sidebar({
         </button>
       </div>
       <nav>
-        <button onClick={create}>
-          <SquarePen />
-          New project<kbd>Alt N</kbd>
-        </button>
         <button onClick={() => modal("search")}>
           <Search />
           Search<kbd>Ctrl K</kbd>
         </button>
+        <button onClick={create}>
+          <Plus />
+          New video<kbd>Alt N</kbd>
+        </button>
+        <button onClick={home}>
+          <House />
+          Home
+        </button>
+        <button onClick={() => tool("Publish")}>
+          <CalendarDays />
+          Publish
+        </button>
+        <button onClick={() => tool("Templates")}>
+          <Sparkles />
+          Templates
+        </button>
         <button onClick={() => modal("skills")}>
           <Blocks />
-          Editing skills
+          Skills
+        </button>
+        <button onClick={() => tool("Brand kit")}>
+          <Droplet />
+          Brand kit
         </button>
       </nav>
       <div className="side-scroll">
@@ -191,6 +231,7 @@ export function Sidebar({
                 </div>
               );
             })}
+            <small className="videos-label">Videos</small>
             {saved.filter((p) => !p.folderId).map(item)}
             <button
               className={
@@ -235,42 +276,91 @@ export function Sidebar({
             <Upload />
           </button>
         </div>
+        <div className="media-scope">
+          <div className="toggle">
+            <button aria-pressed={!local} onClick={() => setLocal(false)}>
+              Global
+            </button>
+            <button aria-pressed={local} onClick={() => setLocal(true)}>
+              Project
+            </button>
+          </div>
+          <button
+            className="icon"
+            title="Soundtrack"
+            onClick={() => tool("Soundtrack")}
+          >
+            <AudioLines />
+          </button>
+        </div>
         {library && (
           <div className={grid ? "media-grid" : "media-list"}>
-            {[...data.assets, ...samples].map((asset) => (
-              <button
-                key={asset.id}
-                title={
-                  (attached.includes(asset.id)
-                    ? "Already attached · "
-                    : "Add ") + asset.name
-                }
-                aria-disabled={attached.includes(asset.id)}
-                aria-label={
-                  (attached.includes(asset.id) ? "Attached " : "Add ") +
-                  asset.name
-                }
-                draggable
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("application/filmrail", asset.id);
-                }}
-                onClick={() => {
-                  if (!attached.includes(asset.id)) attach(asset);
-                }}
-              >
-                <img src={poster(asset)} alt={asset.name} draggable={false} />
-                {!grid && <span>{asset.name}</span>}
-                <time>{clock(asset.duration)}</time>
-                {attached.includes(asset.id) ? (
-                  <Check className="media-check" />
-                ) : grid ? (
-                  <Plus />
-                ) : null}
-              </button>
-            ))}
+            {[...data.assets, ...samples]
+              .filter((a) => !local || projectAssets.has(a.id))
+              .map((asset) => (
+                <button
+                  key={asset.id}
+                  title={
+                    (attached.includes(asset.id)
+                      ? "Already attached · "
+                      : "Add ") + asset.name
+                  }
+                  aria-disabled={attached.includes(asset.id)}
+                  aria-label={
+                    (attached.includes(asset.id) ? "Attached " : "Add ") +
+                    asset.name
+                  }
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.setData("application/filmrail", asset.id);
+                  }}
+                  onClick={() => {
+                    if (!attached.includes(asset.id)) attach(asset);
+                  }}
+                >
+                  <img src={poster(asset)} alt={asset.name} draggable={false} />
+                  {!grid && <span>{asset.name}</span>}
+                  <time>{clock(asset.duration)}</time>
+                  {attached.includes(asset.id) ? (
+                    <Check className="media-check" />
+                  ) : grid ? (
+                    <Plus />
+                  ) : null}
+                </button>
+              ))}
           </div>
         )}
+        {local && !projectAssets.size && (
+          <small>Attach footage to see it here.</small>
+        )}
+        {!!outputs.length && (
+          <details className="outputs">
+            <summary>Made by the AI · {outputs.length}</summary>
+            {outputs.map((r) => (
+              <button key={r.id} onClick={() => view(r.id)}>
+                <video
+                  muted
+                  preload="metadata"
+                  src={media(r.id, "final") + "#t=0.1"}
+                />
+                Version {versions.indexOf(r) + 1}
+              </button>
+            ))}
+          </details>
+        )}
       </div>
+      <button
+        className="drop-import"
+        onClick={upload}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          drop(Array.from(e.dataTransfer.files));
+        }}
+      >
+        <Plus />
+        Drop files or click to import
+      </button>
       <button className="workspace" onClick={() => modal("settings")}>
         <span className="drive">{session.email.slice(0, 1).toUpperCase()}</span>
         <span className="identity">

@@ -4,6 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import "./studio.css";
 import "./editor.css";
 import "./account.css";
+import "./workspace.css";
 
 export const metadata = {
   title: "Filmrail — Video editor",

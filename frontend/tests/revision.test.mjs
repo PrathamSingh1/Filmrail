@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  templateBrief,
+  startedActions,
+  editDefaults,
+  receiveUpdate,
+} from "../src/lib/studio.ts";
+test("pending and bypassed actions stay hidden until work starts, including after reconnect", () => {
+  const run = {
+    id: "v1",
+    events: [
+      {
+        id: "first",
+        status: "completed",
+        startedAt: "2026-01-01T01:00:00Z",
+        sequence: 4,
+      },
+      { id: "second", status: "pending", sequence: 2 },
+      { id: "third", status: "skipped", sequence: 5 },
+    ],
+  };
+  assert.equal(startedActions(run).length, 1);
+  const next = receiveUpdate([run], {
+    event: {
+      id: "second",
+      runId: "v1",
+      sequence: 6,
+      status: "running",
+      startedAt: "2026-01-01T01:00:05Z",
+    },
+  });
+  assert.deepEqual(
+    startedActions(next[0]).map((e) => e.id),
+    ["first", "second"],
+  );
+});
+test("review drafts never replay prior one-off marks or decisions", () => {
+  const options = editDefaults({
+    options: {
+      platform: "reels",
+      parentId: "old",
+      marks: [{ time: 0 }],
+      stylePad: { pace: 1, effects: 0.9 },
+      soundtrackId: "track",
+    },
+  });
+  assert.equal(options.soundtrackId, "track");
+  assert.equal(options.platform, "reels");
+  for (const key of ["parentId", "marks", "stylePad"])
+    assert.equal(key in options, false);
+});
+test("templates carry the selected branch's brief across style-only revisions", () => {
+  const a = { id: "a", status: "completed", prompt: "Grade this warm" };
+  const b = { id: "b", status: "completed", prompt: "Make it cool" };
+  const c = {
+    id: "c",
+    options: { parentId: "a" },
+    prompt: "Apply the selected edit style.",
+  };
+  assert.equal(templateBrief(c, [a, b, c]), a.prompt);
+});
