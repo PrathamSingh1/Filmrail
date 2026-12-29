@@ -36,6 +36,7 @@ import {
   emptyDraft,
   importAsset,
   original,
+  retryRequest,
   receiveUpdate,
   request,
   samples,
@@ -392,14 +393,14 @@ function Studio({
     setTemplates(next);
     toast.success("Saved to Templates");
   }
-  async function submit(cuts?: SourceRange[] | null, retryPrompt?: string) {
+  async function submit(cuts?: SourceRange[] | null, retry?: Run) {
     if (busy) return;
     if (!latest && !draft.sources.length) {
       pick("footage");
       return;
     }
     const prompt =
-      retryPrompt ||
+      retry?.prompt ||
       draft.prompt.trim() ||
       (cuts === undefined &&
       preview &&
@@ -425,7 +426,7 @@ function Studio({
     toast.dismiss("edit-error");
     try {
       const sourceIds = [...(preview?.sourceIds ?? [])];
-      for (const asset of draft.sources) {
+      for (const asset of retry ? [] : draft.sources) {
         if (!asset.sample) {
           sourceIds.push(asset.id);
           continue;
@@ -446,30 +447,35 @@ function Studio({
         : await request<Project>("/projects", {
             name: tab.initial ? name + " edit" : name,
           });
-      const run = await request<Run>("/projects/" + project.id + "/runs", {
-        sourceIds,
-        referenceId: draft.reference?.id ?? preview?.referenceId ?? null,
-        model: draft.model,
-        effort: draft.effort,
-        prompt,
-        options: {
-          ...draft.options,
-          brand: draft.options.brand ?? brand,
-          marks: draft.marks,
-          parentId:
-            preview?.status === "completed"
-              ? preview.id
-              : preview?.status === "failed"
-                ? preview.options?.parentId
-                : undefined,
-          ranges:
-            cuts === undefined
-              ? draft.sources.length
-                ? undefined
-                : preview?.options?.ranges
-              : (cuts ?? undefined),
-        },
-      });
+      const run = await request<Run>(
+        "/projects/" + project.id + "/runs",
+        retry
+          ? retryRequest(retry)
+          : {
+              sourceIds,
+              referenceId: draft.reference?.id ?? preview?.referenceId ?? null,
+              model: draft.model,
+              effort: draft.effort,
+              prompt,
+              options: {
+                ...draft.options,
+                brand: draft.options.brand ?? brand,
+                marks: draft.marks,
+                parentId:
+                  preview?.status === "completed"
+                    ? preview.id
+                    : preview?.status === "failed"
+                      ? preview.options?.parentId
+                      : undefined,
+                ranges:
+                  cuts === undefined
+                    ? draft.sources.length
+                      ? undefined
+                      : preview?.options?.ranges
+                    : (cuts ?? undefined),
+              },
+            },
+      );
       setHistories((old) => ({
         ...old,
         [project.id]: receiveUpdate(old[project.id] ?? [], { run }),
@@ -701,13 +707,13 @@ function Studio({
                     assets={data.assets}
                     select={chooseVersion}
                   />
-                  {latest.status === "failed" && !draft.prompt.trim() && (
+                  {preview.status === "failed" && !draft.prompt.trim() && (
                     <button
                       className="soft retry-edit"
                       disabled={busy}
-                      onClick={() => submit(undefined, latest.prompt)}
+                      onClick={() => submit(undefined, preview)}
                     >
-                      Retry last edit
+                      Retry this edit
                     </button>
                   )}
                   {draft.marks?.length ? (

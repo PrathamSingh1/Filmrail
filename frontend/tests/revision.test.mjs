@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  retryRequest,
   templateBrief,
   startedActions,
   editDefaults,
@@ -59,4 +60,22 @@ test("templates carry the selected branch's brief across style-only revisions", 
     prompt: "Apply the selected edit style.",
   };
   assert.equal(templateBrief(c, [a, b, c]), a.prompt);
+});
+test("retry restores the failed version's style and parent", () => {
+  const request = {
+    sourceIds: ["clip"],
+    referenceId: null,
+    model: "Codex",
+    effort: "Medium",
+    prompt: "Apply the selected edit style.",
+    options: {
+      stylePad: { pace: 0.92, effects: 0.71 },
+      parentId: "v2",
+      marks: [{ time: 2 }],
+    },
+  };
+  assert.deepEqual(
+    retryRequest({ ...request, status: "failed", id: "v3" }),
+    request,
+  );
 });

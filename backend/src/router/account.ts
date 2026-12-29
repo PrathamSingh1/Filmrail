@@ -3,7 +3,7 @@ import { Router, type Request, type RequestHandler } from "express";
 import { db } from "../lib/db.js";
 import {
   connectedAccounts,
-  inspectAccount,
+  accountIssue,
   provider,
   type Provider,
 } from "../service/accounts.js";
@@ -60,6 +60,17 @@ account.get("/account", async (req, res) => {
   const session = current(req);
   const accounts = await connectedAccounts();
   if (session) {
+    if (
+      accounts.some(
+        (a) =>
+          a.status === "unavailable" && session.connected.includes(a.model),
+      )
+    )
+      return res
+        .status(503)
+        .json({
+          error: "Account verification temporarily unavailable. Check again.",
+        });
     session.connected = accounts
       .filter((a) => a.email === session.email)
       .map((a) => a.model);
@@ -75,11 +86,13 @@ account.get("/account", async (req, res) => {
 account.post("/login", async (req, res) => {
   const model = provider.parse(req.body?.model);
   const accounts = await connectedAccounts();
-  const email = accounts.find((a) => a.model === model)?.email;
-  if (!email || email !== req.body?.email)
+  const result = accounts.find((a) => a.model === model)!;
+  const issue = accountIssue(result, req.body?.email);
+  const email = result.email;
+  if (issue || !email)
     return res
-      .status(409)
-      .json({ error: "The signed-in account changed. Refresh and try again." });
+      .status(result.status === "unavailable" ? 503 : 409)
+      .json({ error: issue });
   const { id } = await db.account.upsert({
     where: { email },
     create: { email },
@@ -109,9 +122,3 @@ account.post("/logout", (req, res) => {
   revoke(token(req));
   res.clearCookie("filmrail", options).json(null);
 });
-export async function isConnected(account: Session, model: Provider) {
-  return (
-    account.connected.includes(model) &&
-    (await inspectAccount(model)).email === account.email
-  );
-}

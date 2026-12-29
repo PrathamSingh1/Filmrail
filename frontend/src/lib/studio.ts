@@ -284,3 +284,7 @@ export function templateBrief(version: Run, runs: Run[]) {
   }
   return prompts.join("\n").slice(-2000) || "Apply the selected edit style.";
 }
+export function retryRequest(run: Run) {
+  const { sourceIds, referenceId, model, effort, prompt, options } = run;
+  return { sourceIds, referenceId, model, effort, prompt, options };
+}

@@ -1,7 +1,8 @@
+import { inspectAccount, accountIssue } from "../service/accounts.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { access } from "node:fs/promises";
-import { requireAccount, isConnected } from "./account.js";
+import { requireAccount } from "./account.js";
 import { z } from "zod";
 import { parseSubtitles } from "../service/captions.js";
 import { writeFile } from "node:fs/promises";
@@ -146,10 +147,16 @@ studio.get("/media/:id/:kind", async (req, res) => {
 studio.get("/projects/:id/events", streamProject);
 studio.post("/projects/:id/runs", async (req, res) => {
   const edit = instruction.parse(req.body);
-  if (!(await isConnected(res.locals.account, edit.model)))
+  if (!res.locals.account.connected.includes(edit.model))
     return res
       .status(403)
       .json({ error: "Check your signed-in CLI account and reconnect." });
+  const result = await inspectAccount(edit.model);
+  const issue = accountIssue(result, res.locals.account.email);
+  if (issue)
+    return res
+      .status(result.status === "unavailable" ? 503 : 403)
+      .json({ error: issue });
   const run = await startEdit(
     id.parse(req.params.id),
     edit,

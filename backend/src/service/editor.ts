@@ -13,7 +13,7 @@ import {
   saveDecision,
 } from "./director.js";
 import { previousCut, timelineDuration } from "./timing.js";
-import { inspectAccount, type Provider } from "./accounts.js";
+import { accountIssue, inspectAccount, type Provider } from "./accounts.js";
 import { planEdits, type Plan } from "./planner.js";
 import {
   buildTimeline,
@@ -169,10 +169,7 @@ async function edit(
           camera.zoom ??=
             previousCamera.zoom === "off" ? plan.zoom : previousCamera.zoom;
         const model = run.model as Provider;
-        if ((await inspectAccount(model)).email !== account.email)
-          throw Error(
-            "The signed-in account changed. Reconnect before editing.",
-          );
+
         if (
           saved &&
           ((options.stylePad &&
@@ -183,6 +180,11 @@ async function edit(
           Object.assign(plan, settings);
           cutawayOrder = order;
         } else {
+          const issue = accountIssue(
+            await inspectAccount(model),
+            account.email,
+          );
+          if (issue) throw Error(issue);
           const result = await directEdit(
             model,
             plan,

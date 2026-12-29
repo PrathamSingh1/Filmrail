@@ -156,7 +156,7 @@ async function readClaude() {
   });
   return JSON.parse(output);
 }
-export async function inspectAccount(model: Provider): Promise<Availability> {
+async function probeAccount(model: Provider): Promise<Availability> {
   if (!executable(model)) return { model, status: "missing" };
   try {
     return verifyIdentity(
@@ -166,6 +166,38 @@ export async function inspectAccount(model: Provider): Promise<Availability> {
   } catch {
     return { model, status: "unavailable" };
   }
+}
+export async function retryProbe(
+  read: () => Promise<Availability>,
+  delay = 300,
+) {
+  for (let attempt = 0; ; attempt++) {
+    const result = await read();
+    if (result.status !== "unavailable" || attempt === 2) return result;
+    await new Promise((resolve) => setTimeout(resolve, delay * (attempt + 1)));
+  }
+}
+const checks = new Map<Provider, Promise<Availability>>();
+export function inspectAccount(model: Provider) {
+  const active = checks.get(model);
+  if (active) return active;
+  const check = retryProbe(() => probeAccount(model)).finally(() =>
+    checks.delete(model),
+  );
+  checks.set(model, check);
+  return check;
+}
+export function accountIssue(result: Availability, email: string) {
+  if (result.status === "unavailable")
+    return (
+      "Could not verify " +
+      result.model +
+      " after three attempts. Retry when the CLI responds."
+    );
+  if (result.status !== "ready" || !result.email)
+    return "Sign in to " + result.model + " and reconnect to continue.";
+  if (result.email !== email)
+    return "The signed-in account changed. Reconnect before editing.";
 }
 export async function connectedAccounts() {
   return Promise.all(provider.options.map(inspectAccount));
