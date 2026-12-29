@@ -1,4 +1,4 @@
-import type { Zoom } from "./motion.js";
+import { cameraRequest, type Zoom } from "./motion.js";
 import { requestedDuration } from "./timing.js";
 import { planEffects } from "./effects.js";
 type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
@@ -17,6 +17,8 @@ export function planEdits(
   let uppercase = false,
     sfPro = false;
   let zoom: Zoom = "off",
+    zoomPercent = 11,
+    cycleSeconds = 8,
     impactPhrase = "";
   let aspect = reference ? reference.width / reference.height : 0;
   let limit = reference?.duration ?? Infinity;
@@ -53,24 +55,16 @@ export function planEdits(
       broll = !/(remove|no|without|disable) (the )?(b[ -]?roll|cutaways?)/.test(
         text,
       );
-    if (/zoom|push[ -]?in|pull[ -]?out|punch[ -]?in/.test(text)) {
-      impactPhrase =
-        prompt.match(
-          /(?:on|when (?:i|they) say|line)\s*[: ]*\s*["“]([^"”]+)["”]/i,
-        )?.[1] ?? "";
-      if (
-        /(?:no|disable|remove|without) (?:the |all )?(?:zoom|camera)|zoom off/.test(
-          text,
-        )
-      )
-        zoom = "off";
-      else if (
-        impactPhrase ||
-        /impact|emphasis|punch|key (line|word)|important/.test(text)
-      )
-        zoom = "impact";
-      else zoom = /zoom(?:ing)?[ -]?out|pull[ -]?out/.test(text) ? "out" : "in";
-    }
+    const camera = cameraRequest(prompt, {
+      zoom,
+      zoomPercent,
+      cycleSeconds,
+      impactPhrase,
+    });
+    zoom = camera.zoom ?? zoom;
+    impactPhrase = camera.impactPhrase ?? impactPhrase;
+    zoomPercent = camera.zoomPercent ?? zoomPercent;
+    cycleSeconds = camera.cycleSeconds ?? cycleSeconds;
     if (/\b(insta(?:gram)?|reels?)\b/.test(text)) platform = "reels";
     if (/\b(youtube|yt shorts?|shorts)\b/.test(text)) platform = "shorts";
     if (
@@ -108,7 +102,11 @@ export function planEdits(
     if (/vertical|portrait|reel|tiktok|9:16|shorts/.test(text)) aspect = 9 / 16;
     if (/landscape|horizontal|16:9|widescreen/.test(text)) aspect = 16 / 9;
     if (/square|1:1/.test(text)) aspect = 1;
-    if (/faster|fast.paced|speed up/.test(text)) speed = 1.3;
+    if (
+      /fast.paced/.test(text) ||
+      (/faster|speed up/.test(text) && !/zoom|camera/.test(text))
+    )
+      speed = 1.3;
     if (
       /slow/.test(text) &&
       (!/zoom|push[ -]?in|pull[ -]?out/.test(text) ||
@@ -149,6 +147,8 @@ export function planEdits(
     uppercase,
     sfPro,
     zoom,
+    zoomPercent,
+    cycleSeconds,
     impactPhrase,
     hits: [] as number[],
     aspect,

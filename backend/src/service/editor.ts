@@ -16,7 +16,7 @@ import {
   transitionTimes,
   type Clip,
 } from "./render.js";
-import { impactTimes } from "./motion.js";
+import { cameraRequest, impactTimes } from "./motion.js";
 import { frameSources, type Framing } from "./framing.js";
 import { matchColor, sampleLook } from "./reference.js";
 import { captionCues, captionTrack, type Word } from "./captions.js";
@@ -122,6 +122,17 @@ async function edit(
         );
         const directions = [...rules.lines, ...prompts];
         plan = planEdits(directions, "natural", reference);
+        const priorPlan = planEdits(
+          directions.slice(0, -1),
+          "natural",
+          reference,
+        );
+        const camera = cameraRequest(run.prompt, priorPlan);
+        if (
+          camera.zoomPercent !== undefined ||
+          camera.cycleSeconds !== undefined
+        )
+          camera.zoom ??= plan.zoom;
         const model = run.model as Provider;
         if ((await inspectAccount(model)).email !== account.email)
           throw Error(
@@ -161,6 +172,7 @@ async function edit(
           plan.removeFillers = false;
         }
         if (options.ranges) plan.broll = false;
+        Object.assign(plan, camera);
         if (look && !audio.length && assets.length > 1 && !plan.broll)
           plan.referenceCuts = look.cuts;
         if (options.platform !== "auto") {
@@ -169,7 +181,7 @@ async function edit(
         }
         if (options.zoom !== "auto") {
           plan.zoom = options.zoom;
-          plan.effects.drift = plan.effects.release = false;
+          plan.effects.release = false;
         }
         if (options.captions !== "auto") {
           plan.captions = options.captions !== "off";
@@ -412,14 +424,22 @@ async function edit(
           notes.push("Quick zoom out at " + plan.effects.cue.time + "s.");
         if (plan.effects.cue?.kind === "shutter" && plan.effects.flash)
           notes.push("Brief flash synchronized to the shutter.");
-        if (plan.effects.drift)
-          notes.push("Gentle zoom in and out on a 12-second cycle.");
+        const peak = (1 + plan.zoomPercent / 100).toFixed(2) + "×";
+        if (plan.zoom === "cycle")
+          notes.push(
+            "Zoom in and out from 1.00× to " +
+              peak +
+              " every " +
+              Math.min(plan.cycleSeconds, timelineDuration(clips)).toFixed(1) +
+              "s.",
+          );
         else if (
           plan.zoom === "in" ||
           (plan.zoom === "out" && !plan.effects.release)
         )
           notes.push(
-            "Gentle zoom " +
+            peak +
+              " zoom " +
               plan.zoom +
               " with eased motion, preserving playback speed.",
           );
@@ -428,7 +448,8 @@ async function edit(
             plan.hits = impactTimes(words, plan.impactPhrase);
             notes.push(
               plan.hits.length
-                ? "Zoom peaks at " +
+                ? peak +
+                    " zoom peaks at " +
                     plan.hits.map((t) => t.toFixed(2) + "s").join(", ") +
                     (plan.impactPhrase
                       ? " on your quoted words."
@@ -478,7 +499,6 @@ async function edit(
         plan.fade ||
         plan.captions ||
         plan.zoom !== "off" ||
-        plan.effects.drift ||
         (plan.effects.cue && (plan.effects.flash || plan.effects.release))
           ? undefined
           : "No text or motion to apply.",

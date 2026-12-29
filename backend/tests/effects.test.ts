@@ -19,7 +19,7 @@ test("explicit shutter placement overrides automatic sweeps, mute takes preceden
   const plan = planEdits(["Add sound effects at every cut", prompt], "natural");
   plan.hits = [2, 4];
   assert.deepEqual(transitionTimes(plan, []), [0]);
-  assert.equal(plan.effects.drift, true);
+  assert.equal(plan.zoom, "cycle");
   assert.equal(plan.effects.release, true);
   assert.deepEqual(
     planEdits(["camera shutter at 00:04.5"], "natural").effects.cue,

@@ -7,6 +7,8 @@ test("only bounded edit choices can leave the CLI", () => {
   const plan = {
     style: "cool",
     zoom: "out",
+    zoomPercent: 11,
+    cycleSeconds: 8,
     speed: 1,
     removePauses: true,
     clean: true,
@@ -23,6 +25,8 @@ test("only bounded edit choices can leave the CLI", () => {
     { gradeFilter: "custom" },
     { order: [99] },
     { zoom: "unsafe" },
+    { zoomPercent: 250 },
+    { cycleSeconds: 0 },
   ])
     assert.throws(() => parseDecision(JSON.stringify({ ...plan, ...invalid })));
   assert.equal(instruction.shape.model.safeParse("MiniLM").success, false);

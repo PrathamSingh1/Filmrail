@@ -50,6 +50,7 @@ export function requestedDuration(prompt: string) {
 
 export function changesTimeline(prompt: string) {
   if (requestedDuration(prompt) !== undefined) return true;
+  prompt = prompt.replace(/\bspeed up (?:the |my )?(?:camera|zoom)/gi, "");
   return /\b(?:silences?|pauses?|dead air|fillers?|reverse|reorder|reset to automatic cuts|b[ -]?roll|cutaways?|trim|shorten|speed up|slow motion|normal speed|playback speed|speed (?:of )?(?:the )?(?:clip|video|footage)|slow down (?:the )?(?:clip|video|footage)|\d+(?:\.\d+)?x speed)\b/i.test(
     prompt,
   );

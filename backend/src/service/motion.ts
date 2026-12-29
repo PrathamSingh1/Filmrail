@@ -1,7 +1,102 @@
 import type { Word } from "./captions.js";
 import type { Plan } from "./planner.js";
 
-export type Zoom = "off" | "in" | "out" | "impact";
+export type Zoom = "off" | "in" | "out" | "impact" | "cycle";
+type Camera = {
+  zoom: Zoom;
+  zoomPercent: number;
+  cycleSeconds: number;
+  impactPhrase: string;
+};
+
+export function cameraRequest(
+  prompt: string,
+  previous: Camera,
+): Partial<Camera> {
+  const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
+  const explicit =
+    /\b(?:zoom\w*|push[ -]?in|pull[ -]?out|punch[ -]?in|camera motion)\b/.test(
+      text,
+    );
+  if (
+    !explicit &&
+    (previous.zoom === "off" ||
+      /\b(?:music|voice|sound|audio|grade|colou?r|captions?|light|effects?|transition)\b/.test(
+        text,
+      ))
+  )
+    return {};
+  if (
+    /\b(?:no|disable|remove|without|stop|turn off) (?:the |all )?(?:zoom|camera motion)|zoom off/.test(
+      text,
+    )
+  )
+    return { zoom: "off", impactPhrase: "" };
+
+  const change: Partial<Camera> = {};
+  const phrase = prompt.match(
+    /(?:on|when (?:i|they) say|line)\s*[: ]*\s*["“]([^"”]+)["”]/i,
+  )?.[1];
+  if (explicit) {
+    const inward = /zoom(?:ing)?[ -]?ins?\b|push[ -]?in/.test(text);
+    const outward = /zoom(?:ing)?[ -]?outs?\b|pull[ -]?out/.test(text);
+    const both =
+      (inward && outward) ||
+      /\b(in and out|in & out|out and in|in\/out|alternating|repeating|back and forth)\b/.test(
+        text,
+      );
+    if (
+      phrase ||
+      /\b(impact|emphasis|punch|key (line|word)|important)\b/.test(text)
+    )
+      change.zoom = "impact";
+    else if (both) change.zoom = "cycle";
+    else if (outward && !(previous.zoom === "cycle" && /shutter/.test(text)))
+      change.zoom = "out";
+    else if (inward || previous.zoom === "off") change.zoom = "in";
+    if (phrase || (change.zoom && change.zoom !== "impact"))
+      change.impactPhrase = phrase ?? "";
+  }
+
+  const percent = text.match(/(\d+(?:\.\d+)?)\s*%/);
+  const period = text.match(
+    /(?:every|cycle (?:of|in)|over)\s*(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/,
+  );
+  if (percent && explicit)
+    change.zoomPercent = Math.max(2, Math.min(35, Number(percent[1])));
+  else if (
+    /\b(less intense|too intense|too strong|weaker|tone (?:it |them )?down|less visible|less zoom)\b/.test(
+      text,
+    )
+  )
+    change.zoomPercent = Math.max(3, previous.zoomPercent - 6);
+  else if (
+    /\b(more intense|even stronger|stronger|more visible|too subtle|more pronounced|barely visible|increase|more zoom)\b/.test(
+      text,
+    )
+  )
+    change.zoomPercent = Math.min(35, Math.max(14, previous.zoomPercent + 7));
+  else if (
+    /\b(intense|intensify|strong|aggressive|powerful|pronounced|dramatic|bold)\b/.test(
+      text,
+    )
+  )
+    change.zoomPercent = 24;
+  else if (/\b(dynamic|noticeable|visible)\b/.test(text))
+    change.zoomPercent = 17;
+  else if (/\b(subtle|gentle|soft|slight)\b/.test(text)) change.zoomPercent = 6;
+
+  if (period && explicit)
+    change.cycleSeconds = Math.max(2, Math.min(30, Number(period[1])));
+  else if (/\bfaster\b|speed up/.test(text))
+    change.cycleSeconds = Math.max(2, previous.cycleSeconds - 2);
+  else if (/\bslower\b|slow down/.test(text))
+    change.cycleSeconds = Math.min(30, previous.cycleSeconds + 2);
+  else if (change.zoomPercent !== undefined)
+    change.cycleSeconds =
+      change.zoomPercent >= 22 ? 5 : change.zoomPercent >= 14 ? 7 : 10;
+  return change;
+}
 
 const normalize = (text: string) =>
   text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "");
@@ -43,18 +138,22 @@ export function cameraFilter(
   duration: number,
   hits: number[],
   effects?: Plan["effects"],
+  zoomPercent = 11,
+  cycleSeconds = 8,
 ) {
   const release =
     effects?.release && effects.cue?.kind === "shutter"
       ? effects.cue.time
       : undefined;
   if (
-    !effects?.drift &&
     release === undefined &&
     (mode === "off" || (mode === "impact" && !hits.length))
   )
     return "null";
-  const frames = Math.max(1, Math.round(duration * 24) - 1);
+  const frames = Math.max(
+    1,
+    Math.round(Math.min(duration, cycleSeconds) * 24) - 1,
+  );
   const ramp = "(1-cos(PI*min(1,on/" + frames + ")))/2";
   const ease =
     mode === "impact"
@@ -67,18 +166,23 @@ export function cameraFilter(
       : mode === "in"
         ? ramp
         : "1-" + ramp;
-  const inset = (mode === "impact" ? 0.028 : 0.024) * Math.min(1, duration / 2);
-  let k = effects?.drift
-    ? "0.009*(1-cos(2*PI*on/288))"
-    : mode === "off" ||
-        (mode === "impact" && !hits.length) ||
-        (release !== undefined && mode === "out")
-      ? "0"
-      : inset + "*(" + ease + ")";
+  // Perspective crops both edges. Convert the requested enlargement to
+  // a per-side inset so a 24% zoom produces 1.24x magnification.
+  const inset = (zoomPercent / (2 * (100 + zoomPercent))).toFixed(7);
+  let k =
+    mode === "cycle"
+      ? inset + "*(1-cos(2*PI*on/" + frames + "))/2"
+      : mode === "off" ||
+          (mode === "impact" && !hits.length) ||
+          (release !== undefined && mode === "out")
+        ? "0"
+        : inset + "*(" + ease + ")";
   if (release !== undefined) {
     const start = Math.round(release * 24);
     k +=
-      "+0.045*between(on," +
+      "+" +
+      (mode === "out" ? inset : "0.045") +
+      "*between(on," +
       start +
       "," +
       (start + 14) +
@@ -86,8 +190,8 @@ export function cameraFilter(
       start +
       ")/14,3)";
   }
-  const left = "W*(" + k + ")",
-    top = "H*(" + k + ")";
+  const left = "W*min(0.13," + k + ")",
+    top = "H*min(0.13," + k + ")";
   return (
     "perspective=" +
     [left, top, "W-" + left, top, left, "H-" + top, "W-" + left, "H-" + top]

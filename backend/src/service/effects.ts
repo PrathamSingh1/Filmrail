@@ -20,24 +20,16 @@ function effectTime(text: string) {
 export function planEffects(prompts: string[]) {
   let cue: { time: number; kind: "shutter" | "sweep" } | null | undefined;
   let flash = false,
-    release = false,
-    drift = false;
+    release = false;
   for (const prompt of prompts) {
     const text = prompt.toLowerCase().replace(/["“][^"”]*["”]/g, "");
     if (/\bflash\b/.test(text))
       flash = !/\b(?:no|without|remove|disable) (?:the )?flash\b/.test(text);
     if (
-      /zoom[ -]?in\b.*zoom[ -]?out|zoom in and out|zoom[ -]?out\b.*zoom[ -]?in/.test(
-        text,
-      )
-    )
-      drift = true;
-    if (
       /\b(no|disable|remove|without) (?:the |all )?(?:zoom|camera motion)|zoom off/.test(
         text,
       )
     ) {
-      drift = false;
       release = false;
     }
     for (const line of text.split(/[\n;]|[.!?]\s+/)) {
@@ -62,7 +54,7 @@ export function planEffects(prompts: string[]) {
         cue = undefined;
     }
   }
-  return { cue, flash, release, drift };
+  return { cue, flash, release };
 }
 
 // One mechanical shutter release. Two short noise bursts model the curtains,

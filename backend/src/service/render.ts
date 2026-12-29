@@ -244,6 +244,8 @@ export async function renderVideo(
       last.offset + last.duration,
       plan.hits,
       plan.effects,
+      plan.zoomPercent,
+      plan.cycleSeconds,
     ),
   ];
   const cue = plan.effects.cue;
