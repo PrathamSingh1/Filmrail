@@ -1,3 +1,4 @@
+import type { Instruction } from "../validation/input.js";
 import { cameraRequest, type Zoom } from "./motion.js";
 import { requestedDuration } from "./timing.js";
 import { planEffects } from "./effects.js";
@@ -134,6 +135,7 @@ export function planEdits(
     if (/remove (the )?title|no title/.test(text)) title = "";
   }
   return {
+    focus: undefined as Instruction["options"]["marks"],
     effects: planEffects(prompts),
     style,
     matchReference,

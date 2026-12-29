@@ -6,7 +6,37 @@ export const named = z.object({ name: z.string().trim().min(1).max(80) });
 export const projectEdit = named
   .partial()
   .extend({ folderId: id.nullable().optional() });
+const unit = z.number().min(0).max(1);
 export const editOptions = z.object({
+  parentId: id.optional(),
+  stylePad: z.object({ pace: unit, effects: unit }).optional(),
+  brand: z
+    .object({
+      color: z.string().regex(/^#[0-9a-f]{6}$/i),
+      font: z.enum(["Arial", "SF Pro Display", "Verdana"]),
+      uppercase: z.boolean(),
+    })
+    .optional(),
+  soundtrackId: id.optional(),
+  marks: z
+    .array(
+      z
+        .object({
+          time: z.number().min(0).max(3600),
+          end: z.number().min(0).max(3600).optional(),
+          x: unit.optional(),
+          y: unit.optional(),
+          width: unit.optional(),
+          height: unit.optional(),
+        })
+        .refine(
+          (m) =>
+            (m.end === undefined || m.end > m.time) &&
+            (m.x === undefined) === (m.y === undefined),
+        ),
+    )
+    .max(8)
+    .optional(),
   ranges: z
     .array(
       z

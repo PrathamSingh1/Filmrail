@@ -1,3 +1,4 @@
+import type { Instruction } from "../validation/input.js";
 import type { Clip } from "./render.js";
 import type { Platform } from "./planner.js";
 
@@ -116,6 +117,7 @@ export function captionTrack(
   platform: Platform,
   aspect: number,
   sfPro = false,
+  brand?: Instruction["options"]["brand"],
 ) {
   const width = 1080,
     height = Math.round(width / aspect);
@@ -135,10 +137,12 @@ export function captionTrack(
       "[V4+ Styles]",
       "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
       "Style: Caption," +
-        (sfPro ? "SF Pro Display" : "Arial") +
+        (brand?.font ?? (sfPro ? "SF Pro Display" : "Arial")) +
         "," +
         base +
-        ",&H00FFFFFF,&H00FFFFFF,&H00101010,&H66000000,-1,0,0,0,100,100,0,0,1," +
+        ",&H00" +
+        (brand?.color.slice(1).match(/../g)?.reverse().join("") ?? "FFFFFF") +
+        ",&H00FFFFFF,&H00101010,&H66000000,-1,0,0,0,100,100,0,0,1," +
         Math.max(2, Math.round(base * 0.06)) +
         ",1,2,0,0,0,1",
       "[Events]",

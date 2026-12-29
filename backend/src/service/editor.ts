@@ -1,3 +1,4 @@
+import { applyStyle, editHistory, placeInserts } from "./revision.js";
 import { access, writeFile } from "node:fs/promises";
 import { db } from "../lib/db.js";
 import { file } from "../lib/media.js";
@@ -90,7 +91,7 @@ async function edit(
       "PLAN",
       "Interpreting the edit",
       async () => {
-        const previous = await db.run.findMany({
+        const rows = await db.run.findMany({
           where: {
             projectId: run.projectId,
             status: { not: "failed" },
@@ -106,6 +107,7 @@ async function edit(
             timeline: true,
           },
         });
+        const previous = editHistory(rows, run.id);
         const prompts = previous.map((p) => p.prompt);
         savedCut = previousCut(
           previous.filter((p) => p.status === "completed").reverse(),
@@ -142,20 +144,46 @@ async function edit(
           throw Error(
             "The signed-in account changed. Reconnect before editing.",
           );
-        cutawayOrder = await directEdit(
-          model,
-          plan,
-          directions,
-          assets.slice(1).map((a) => a.name),
-          signal,
-          saved,
-        );
+        if (
+          saved &&
+          options.stylePad &&
+          run.prompt === "Apply the selected edit style."
+        ) {
+          const { order, ...settings } = saved;
+          Object.assign(plan, settings);
+          cutawayOrder = order;
+        } else
+          cutawayOrder = await directEdit(
+            model,
+            plan,
+            directions,
+            assets.slice(1).map((a) => a.name),
+            signal,
+            saved,
+          );
         if (savedCut) {
           plan.speed = savedCut.speed;
           plan.removeFillers = false;
         }
         if (options.ranges) plan.broll = false;
+        if (options.stylePad) applyStyle(plan, options.stylePad);
+        if (options.brand) {
+          plan.sfPro = options.brand.font === "SF Pro Display";
+          plan.uppercase = options.brand.uppercase;
+        }
         Object.assign(plan, camera);
+        if (
+          options.marks?.length &&
+          /zoom|punch|focus|push in/i.test(run.prompt) &&
+          camera.zoom !== "off"
+        ) {
+          plan.focus = options.marks;
+          plan.zoom = "impact";
+        } else if (savedCut && saved && !camera.zoom) {
+          plan.focus = editOptions.shape.marks.parse(
+            (savedCut.prior.options as { focus?: unknown })?.focus,
+          );
+        }
         if (look && !audio.length && assets.length > 1 && !plan.broll)
           plan.referenceCuts = look.cuts;
         if (options.platform !== "auto") {
@@ -172,7 +200,7 @@ async function edit(
         }
         return (
           run.model +
-          " suggested a " +
+          " · " +
           plan.style +
           " look. Applied your instructions at " +
           plan.speed +
@@ -245,14 +273,14 @@ async function edit(
           const effects = [
             plan.removeFillers && !options.ranges && "filler removal",
             plan.captions && "captions",
-            plan.zoom === "impact" && "word-triggered zoom",
+            plan.zoom === "impact" && !plan.focus && "word-triggered zoom",
           ].filter(Boolean);
           plan.captions = false;
-          if (plan.zoom === "impact") plan.zoom = "off";
+          if (plan.zoom === "impact" && !plan.focus) plan.zoom = "off";
           return {
             skipped:
               "No timed speech in the selected ranges. Continuing without " +
-              effects.join(" or ") +
+              (effects.join(" or ") || "speech-based cutaway matching") +
               ". You can import SRT or VTT in Media and retry.",
           };
         }
@@ -274,7 +302,8 @@ async function edit(
       },
       () =>
         plan.captions ||
-        plan.zoom === "impact" ||
+        (plan.zoom === "impact" && !plan.focus) ||
+        (plan.broll && !!audio.length) ||
         (plan.removeFillers && !options.ranges)
           ? undefined
           : "Word timing not required.",
@@ -284,6 +313,12 @@ async function edit(
       "Arranging footage",
       async () => {
         const length = timelineDuration(clips);
+        if (
+          plan.focus?.some(
+            (m) => m.time >= length || (m.end ?? 0) > length + 0.05,
+          )
+        )
+          throw Error("A focus mark is outside this cut. Adjust it and retry.");
         if (plan.effects.cue && plan.effects.cue.time >= length)
           throw Error(
             "The transition falls outside the " +
@@ -291,7 +326,11 @@ async function edit(
               "s timeline. Choose an earlier timestamp.",
           );
         await updateRun(run.id, {
-          options: { ...options, decision: saveDecision(plan, cutawayOrder) },
+          options: {
+            ...options,
+            focus: plan.focus,
+            decision: saveDecision(plan, cutawayOrder),
+          },
           timeline: clips.map((c) => ({
             ...c,
             end: c.start + c.duration * plan.speed,
@@ -324,27 +363,26 @@ async function edit(
             ...assets.slice(1),
           ]),
         ];
-        const notes: string[] = [];
-        const count = Math.min(
-          candidates.length,
-          Math.max(1, Math.floor(duration / 6)),
+        const inserts = placeInserts(
+          candidates,
+          words,
+          duration,
+          options.stylePad?.pace,
         );
-        for (let i = 0; i < count; i++) {
-          signal.throwIfAborted();
-          const center = (duration * (i + 1)) / (count + 1);
-          const asset = candidates[i];
-          const length = Math.min(
-            asset.duration,
-            2.2,
-            (duration / (count + 1)) * 0.65,
-          );
-          const start = center - length / 2;
-          plan.inserts.push({ id: asset.id, start, duration: length });
-          notes.push(asset.name + " at " + start.toFixed(2) + "s");
-        }
+        plan.inserts = inserts;
         return (
-          "Kept the main soundtrack. Ranked attached filenames against your instructions. " +
-          notes.join(", ")
+          "Kept the main soundtrack. " +
+          inserts
+            .map(
+              (i) =>
+                i.name +
+                " at " +
+                i.start.toFixed(2) +
+                "s (" +
+                (i.matched ? "dialogue match" : "paced placement") +
+                ")",
+            )
+            .join(", ")
         );
       },
       () =>
@@ -428,15 +466,19 @@ async function edit(
           );
         if (plan.captions || plan.zoom === "impact") {
           if (plan.zoom === "impact") {
-            plan.hits = impactTimes(words, plan.impactPhrase);
+            plan.hits =
+              plan.focus?.map((m) => m.time) ??
+              impactTimes(words, plan.impactPhrase);
             notes.push(
               plan.hits.length
                 ? peak +
                     " zoom peaks at " +
                     plan.hits.map((t) => t.toFixed(2) + "s").join(", ") +
-                    (plan.impactPhrase
-                      ? " on your quoted words."
-                      : " on emphasized words and phrase endings.")
+                    (plan.focus
+                      ? " at your marks."
+                      : plan.impactPhrase
+                        ? " on your quoted words."
+                        : " on emphasized words and phrase endings.")
                 : "No matching dialogue. Kept the framing steady.",
             );
           }
@@ -461,6 +503,7 @@ async function edit(
                 plan.platform,
                 plan.aspect || assets[0].width / assets[0].height,
                 plan.sfPro,
+                options.brand,
               ),
             );
             hasCaptions = true;
@@ -568,11 +611,30 @@ export async function startEdit(
 ) {
   const ids = request.referenceId
     ? [...request.sourceIds, request.referenceId]
-    : request.sourceIds;
+    : [...request.sourceIds];
+  if (request.options.soundtrackId) ids.push(request.options.soundtrackId);
+  if (
+    request.options.parentId &&
+    !(await db.run.findFirst({
+      where: {
+        projectId,
+        id: request.options.parentId,
+        status: "completed",
+        project: { ownerId: account.id },
+      },
+      select: { id: true },
+    }))
+  )
+    return null;
   const rows = await db.asset.findMany({
     where: { ownerId: account.id, id: { in: ids } },
   });
   if (!ids.every((id) => rows.some((a) => a.id === id))) return null;
+  if (
+    request.options.soundtrackId &&
+    !rows.some((r) => r.id === request.options.soundtrackId && r.hasAudio)
+  )
+    return null;
   const assets = request.sourceIds.map((id) => rows.find((a) => a.id === id)!);
   if (
     request.options.ranges?.some(

@@ -140,6 +140,7 @@ export function cameraFilter(
   effects?: Plan["effects"],
   zoomPercent = 11,
   cycleSeconds = 8,
+  focus?: Plan["focus"],
 ) {
   const release =
     effects?.release && effects.cue?.kind === "shutter"
@@ -191,6 +192,37 @@ export function cameraFilter(
       ")*pow(1-(on-" +
       start +
       ")/14,3)";
+  }
+  if (mode === "impact" && focus?.length) {
+    // Animate into the selected point or box, hold through a range, then release.
+    const edges = ["W", "H", "W", "H"].map((axis, index) => {
+      const terms = focus.map((m) => {
+        const start = Math.round(m.time * 24),
+          end = Math.round((m.end ?? m.time) * 24);
+        const center =
+          index % 2
+            ? (m.y ?? 0.5) + (m.height ?? 0) / 2
+            : (m.x ?? 0.5) + (m.width ?? 0) / 2;
+        const weight = Math.max(0, Math.min(1, center));
+        return (
+          (Number(inset) * 2 * (index < 2 ? weight : 1 - weight)).toFixed(6) +
+          "*(1+cos(PI*min(1,max(" +
+          start +
+          "-on,on-" +
+          end +
+          ")/16)))/2"
+        );
+      });
+      return axis + "*min(0.26," + terms.join("+") + ")";
+    });
+    const [x, y, r, b] = edges;
+    return (
+      "perspective=" +
+      [x, y, "W-" + r, y, x, "H-" + b, "W-" + r, "H-" + b]
+        .map((e) => "'" + e + "'")
+        .join(":") +
+      ":eval=frame:interpolation=cubic"
+    );
   }
   const left = "W*min(0.13," + k + ")",
     top = "H*min(0.13," + k + ")";
