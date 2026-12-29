@@ -1,5 +1,6 @@
 import type { Zoom } from "./motion.js";
 import { requestedDuration } from "./timing.js";
+import { planEffects } from "./effects.js";
 type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
 export type Platform = "original" | "reels" | "shorts";
 
@@ -135,6 +136,7 @@ export function planEdits(
     if (/remove (the )?title|no title/.test(text)) title = "";
   }
   return {
+    effects: planEffects(prompts),
     style,
     matchReference,
     broll,

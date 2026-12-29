@@ -1,4 +1,5 @@
 import type { Word } from "./captions.js";
+import type { Plan } from "./planner.js";
 
 export type Zoom = "off" | "in" | "out" | "impact";
 
@@ -37,8 +38,22 @@ export function impactTimes(words: Word[], phrase: string) {
 
 // Fractional source corners avoid the one-pixel stepping of integer crops.
 // The camera is evaluated on the output clock, independent of dialogue speed.
-export function cameraFilter(mode: Zoom, duration: number, hits: number[]) {
-  if (mode === "off" || (mode === "impact" && !hits.length)) return "null";
+export function cameraFilter(
+  mode: Zoom,
+  duration: number,
+  hits: number[],
+  effects?: Plan["effects"],
+) {
+  const release =
+    effects?.release && effects.cue?.kind === "shutter"
+      ? effects.cue.time
+      : undefined;
+  if (
+    !effects?.drift &&
+    release === undefined &&
+    (mode === "off" || (mode === "impact" && !hits.length))
+  )
+    return "null";
   const frames = Math.max(1, Math.round(duration * 24) - 1);
   const ramp = "(1-cos(PI*min(1,on/" + frames + ")))/2";
   const ease =
@@ -53,7 +68,24 @@ export function cameraFilter(mode: Zoom, duration: number, hits: number[]) {
         ? ramp
         : "1-" + ramp;
   const inset = (mode === "impact" ? 0.028 : 0.024) * Math.min(1, duration / 2);
-  const k = inset + "*(" + ease + ")";
+  let k = effects?.drift
+    ? "0.009*(1-cos(2*PI*on/288))"
+    : mode === "off" ||
+        (mode === "impact" && !hits.length) ||
+        (release !== undefined && mode === "out")
+      ? "0"
+      : inset + "*(" + ease + ")";
+  if (release !== undefined) {
+    const start = Math.round(release * 24);
+    k +=
+      "+0.045*between(on," +
+      start +
+      "," +
+      (start + 14) +
+      ")*pow(1-(on-" +
+      start +
+      ")/14,3)";
+  }
   const left = "W*(" + k + ")",
     top = "H*(" + k + ")";
   return (

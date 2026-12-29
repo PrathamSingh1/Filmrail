@@ -167,7 +167,10 @@ async function edit(
           plan.platform = options.platform;
           plan.aspect = options.platform === "original" ? 0 : 9 / 16;
         }
-        if (options.zoom !== "auto") plan.zoom = options.zoom;
+        if (options.zoom !== "auto") {
+          plan.zoom = options.zoom;
+          plan.effects.drift = plan.effects.release = false;
+        }
         if (options.captions !== "auto") {
           plan.captions = options.captions !== "off";
           plan.captionWords = options.captions === "one" ? 1 : 2;
@@ -285,7 +288,13 @@ async function edit(
       "ADD",
       "Arranging footage",
       async () => {
-        timelineDuration(clips);
+        const length = timelineDuration(clips);
+        if (plan.effects.cue && plan.effects.cue.time >= length)
+          throw Error(
+            "The transition falls outside the " +
+              length.toFixed(2) +
+              "s timeline. Choose an earlier timestamp.",
+          );
         await updateRun(run.id, {
           options: { ...options, decision: saveDecision(plan, cutawayOrder) },
           timeline: clips.map((c) => ({
@@ -399,7 +408,16 @@ async function edit(
         const notes = [];
         if (plan.title) notes.push("Opening title “" + plan.title + "”");
         if (plan.fade) notes.push("Fade in and out");
-        if (plan.zoom === "in" || plan.zoom === "out")
+        if (plan.effects.cue?.kind === "shutter" && plan.effects.release)
+          notes.push("Quick zoom out at " + plan.effects.cue.time + "s.");
+        if (plan.effects.cue?.kind === "shutter" && plan.effects.flash)
+          notes.push("Brief flash synchronized to the shutter.");
+        if (plan.effects.drift)
+          notes.push("Gentle zoom in and out on a 12-second cycle.");
+        else if (
+          plan.zoom === "in" ||
+          (plan.zoom === "out" && !plan.effects.release)
+        )
           notes.push(
             "Gentle zoom " +
               plan.zoom +
@@ -456,7 +474,12 @@ async function edit(
         return notes.join("\n");
       },
       () =>
-        plan.title || plan.fade || plan.captions || plan.zoom !== "off"
+        plan.title ||
+        plan.fade ||
+        plan.captions ||
+        plan.zoom !== "off" ||
+        plan.effects.drift ||
+        (plan.effects.cue && (plan.effects.flash || plan.effects.release))
           ? undefined
           : "No text or motion to apply.",
     ],
@@ -464,13 +487,15 @@ async function edit(
       "AUDIO",
       "Placing transition effects",
       async () =>
-        "Added quiet sweeps at " +
+        (plan.effects.cue?.kind === "shutter"
+          ? "Added one camera shutter at "
+          : "Added quiet sweeps at ") +
         transitionTimes(plan, clips)
           .map((t) => t.toFixed(2) + "s")
           .join(", ") +
         ". Limited the mix to prevent clipping.",
       () =>
-        !plan.sfx
+        !plan.sfx && !plan.effects.cue
           ? "No sound effects requested."
           : plan.mute
             ? "The output is muted."

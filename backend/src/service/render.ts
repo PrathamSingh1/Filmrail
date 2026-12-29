@@ -3,6 +3,7 @@ import type { Asset, Run } from "../generated/prisma/client.js";
 import { extractSpeech, file, input, runTool } from "../lib/media.js";
 import type { Plan } from "./planner.js";
 import { cameraFilter } from "./motion.js";
+import { shutterFilter } from "./effects.js";
 import { frameFilter, type Framing } from "./framing.js";
 import type { Instruction } from "../validation/input.js";
 
@@ -89,7 +90,10 @@ export async function buildTimeline(
 }
 
 export function transitionTimes(plan: Plan, clips: Clip[]) {
-  if (!plan.sfx || plan.mute) return [];
+  if (plan.mute) return [];
+  if (plan.effects.cue !== undefined)
+    return plan.effects.cue ? [plan.effects.cue.time] : [];
+  if (!plan.sfx) return [];
   const times = [
     ...plan.inserts.map((insert) => insert.start),
     ...plan.hits,
@@ -213,8 +217,25 @@ export async function renderVideo(
   }
   const last = clips.at(-1)!;
   const effects = [
-    cameraFilter(plan.zoom, last.offset + last.duration, plan.hits),
+    cameraFilter(
+      plan.zoom,
+      last.offset + last.duration,
+      plan.hits,
+      plan.effects,
+    ),
   ];
+  const cue = plan.effects.cue;
+  if (cue?.kind === "shutter" && plan.effects.flash) {
+    effects.push(
+      "eq=brightness='0.45*max(0,1-(t-" +
+        cue.time +
+        ")/0.14)':eval=frame:enable='between(t," +
+        cue.time +
+        "," +
+        (cue.time + 0.14) +
+        ")'",
+    );
+  }
   if (hasCaptions) effects.push("ass=" + run.id + ".ass");
   if (plan.title) {
     await writeFile(file(run.id, ".txt"), plan.title);
@@ -232,6 +253,10 @@ export async function renderVideo(
   filters.push(picture + effects.join(",") + "[video]");
   const accents = transitionTimes(plan, clips).filter((t) => t < length);
   for (const [i, time] of accents.entries()) {
+    if (cue?.kind === "shutter") {
+      filters.push(shutterFilter(time) + "[swish" + i + "]");
+      continue;
+    }
     const delay = Math.max(0, Math.round((time - 0.09) * 1000));
     filters.push(
       "anoisesrc=color=pink:duration=0.32:amplitude=0.38:sample_rate=48000:seed=" +
