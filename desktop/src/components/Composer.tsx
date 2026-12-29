@@ -30,6 +30,7 @@ import {
 
 type Props = {
   models: string[];
+  hasReference: boolean;
   preferences: () => void;
   draft: Draft;
   update: (change: Partial<Draft>) => void;
@@ -197,6 +198,7 @@ export function FootageShelf({
 
 export function Composer({
   models,
+  hasReference,
   preferences,
   draft,
   update,
@@ -228,20 +230,16 @@ export function Composer({
       document.removeEventListener("focusin", dismiss);
     };
   }, [menu]);
-  function attachment(asset: Asset, reference = false) {
+  function attachment(asset: Asset) {
     return (
-      <div className="attachment" key={(reference ? "ref" : "src") + asset.id}>
+      <div className="attachment" key={asset.id}>
         <img alt="" src={poster(asset)} />
-        <span title={asset.name}>{reference ? "Reference" : asset.name}</span>
+        <span title={asset.name}>{asset.name}</span>
         <button
           className="icon"
           title={"Remove " + asset.name}
           onClick={() =>
-            update(
-              reference
-                ? { reference: undefined }
-                : { sources: draft.sources.filter((a) => a.id !== asset.id) },
-            )
+            update({ sources: draft.sources.filter((a) => a.id !== asset.id) })
           }
         >
           <X />
@@ -323,10 +321,9 @@ export function Composer({
         }}
       >
         {compact ? (
-          (draft.sources.length > 0 || draft.reference) && (
+          draft.sources.length > 0 && (
             <div className="attachments" ref={attachments}>
               {draft.sources.map((asset) => attachment(asset))}
-              {draft.reference && attachment(draft.reference, true)}
             </div>
           )
         ) : (
@@ -341,12 +338,10 @@ export function Composer({
             </button>
             <span className="drop-hint">or drop files here</span>
             <div className="spacer" />
-            {draft.reference ? (
-              attachment(draft.reference, true)
-            ) : (
+            {!hasReference && (
               <button
                 className="reference"
-                title="Match framing, color and duration"
+                title="Match a reference clip or a storyboard row"
                 onClick={() => pick(true)}
                 disabled={busy}
               >
@@ -411,7 +406,7 @@ export function Composer({
           {compact && (
             <button
               className="reference"
-              title="Match framing, color and duration. Silent montages also follow reference cuts."
+              title="Match a reference clip or a storyboard row"
               onClick={() => pick(true)}
             >
               <Film />

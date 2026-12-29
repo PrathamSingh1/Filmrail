@@ -24,6 +24,7 @@ import {
 import { toast } from "sonner";
 import { MotionConfig } from "motion/react";
 import { AccountGate } from "../components/Account";
+import { ReferenceSettings } from "../components/ReferenceSettings";
 import { Composer, FootageShelf } from "../components/Composer";
 import { Dialog, Sidebar, type Modal } from "../components/Sidebar";
 import { Conversation, Preview } from "../components/Editor";
@@ -109,6 +110,16 @@ function Studio({
   };
   const working = latest?.status === "running";
   const preview = runs.find((r) => r.id === selection) ?? latest;
+  const reference =
+    draft.reference === null
+      ? undefined
+      : (draft.reference ??
+        data.assets.find((a) => a.id === preview?.referenceId));
+  const referenceChanged =
+    (draft.reference === null ? !!preview?.referenceId : !!draft.reference) ||
+    (!!reference &&
+      JSON.stringify(draft.options.referenceStyle) !==
+        JSON.stringify(preview?.options?.referenceStyle));
   const waiting = tab.saved && !histories[current];
   const update = (changes: Partial<Draft>) =>
     setDrafts((prev) => ({
@@ -224,7 +235,8 @@ function Studio({
   }
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (tool || modal || busy) return;
+      if (tool || modal || busy || document.querySelector("dialog[open]"))
+        return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setModal("search");
@@ -357,7 +369,10 @@ function Studio({
       );
     } finally {
       if (uploaded.length && kind === "reference")
-        update({ reference: uploaded[0] });
+        update({
+          reference: uploaded[0],
+          options: { ...draft.options, referenceStyle: undefined },
+        });
       if (uploaded.length && kind === "footage") attach(uploaded);
       setBusy(false);
     }
@@ -381,6 +396,7 @@ function Studio({
       effort: preview.effort,
       options: {
         ...editDefaults(preview),
+        referenceStyle: undefined,
         soundtrackId: undefined,
         stylePad:
           draft.options.stylePad ??
@@ -409,6 +425,11 @@ function Studio({
         : "") ||
       (cuts === undefined && draft.options.stylePad
         ? "Apply the selected edit style."
+        : "") ||
+      (cuts === undefined && referenceChanged
+        ? draft.reference === null
+          ? "Remove the reference style."
+          : "Apply the reference style."
         : "") ||
       (cuts === undefined && draft.marks?.length
         ? "Zoom in on the marked areas."
@@ -453,7 +474,10 @@ function Studio({
           ? retryRequest(retry)
           : {
               sourceIds,
-              referenceId: draft.reference?.id ?? preview?.referenceId ?? null,
+              referenceId:
+                draft.reference === null
+                  ? null
+                  : (draft.reference?.id ?? preview?.referenceId ?? null),
               model: draft.model,
               effort: draft.effort,
               prompt,
@@ -507,6 +531,27 @@ function Studio({
   }
   const composer = (
     <>
+      {reference && (
+        <ReferenceSettings
+          key={current + reference.id + (preview?.id ?? "")}
+          asset={reference}
+          disabled={busy}
+          value={draft.options.referenceStyle}
+          scenes={
+            !referenceChanged ? preview?.options?.referenceScenes : undefined
+          }
+          save={(referenceStyle) =>
+            update({ options: { ...draft.options, referenceStyle } })
+          }
+          remove={() =>
+            update({
+              reference: null,
+              options: { ...draft.options, referenceStyle: undefined },
+            })
+          }
+          replace={() => pick("reference")}
+        />
+      )}
       {draft.options.soundtrackId && (
         <button
           className="sound-chip"
@@ -526,6 +571,7 @@ function Studio({
         preferences={() => setModal("preferences")}
         key={current}
         draft={draft}
+        hasReference={!!reference}
         update={update}
         compact={!!latest}
         working={working}

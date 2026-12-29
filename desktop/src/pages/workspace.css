@@ -900,3 +900,237 @@ button.paper:hover:not(:disabled) {
 .sound-chip svg {
   width: 14px;
 }
+
+.ref-chip,
+.ref-chip button,
+.reference-source,
+.reference-source button,
+.reference-modes,
+.reference-toggle,
+.reference-dialog footer,
+.reference-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ref-chip {
+  width: fit-content;
+  max-width: calc(100% - 28px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #ffffff06;
+  margin: 6px 14px;
+  font-size: 12px;
+  gap: 0;
+  flex-shrink: 0;
+}
+.ref-chip button,
+.reference-source button,
+.reference-modes button {
+  padding: 6px 9px;
+  min-width: 0;
+  color: #b9b9c0;
+  border-radius: 7px;
+}
+.ref-chip strong {
+  font-weight: 500;
+  color: #eee;
+  white-space: nowrap;
+}
+.ref-chip button:last-child {
+  padding: 9px;
+  border-left: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.ref-chip img {
+  width: 26px;
+  height: 21px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.ref-chip svg,
+.reference-source svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.ref-chip button > span:last-of-type,
+.reference-source span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ref-colors {
+  display: flex;
+  gap: 2px;
+}
+.ref-colors i {
+  width: 6px;
+  height: 13px;
+  border-radius: 2px;
+}
+.reference-dialog {
+  width: min(720px, 94vw);
+  max-height: 94vh;
+  background: #19191b;
+  color: #efeff0;
+  text-align: left;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.reference-dialog h2 {
+  margin: 0;
+}
+.reference-source {
+  font-size: 13px;
+  color: #ccc;
+  margin-bottom: 18px;
+}
+.reference-source button {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: #ffffff08;
+}
+.reference-modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 3px;
+  gap: 3px;
+  border-radius: 10px;
+  background: #101012;
+}
+.reference-modes button {
+  justify-content: center;
+  font-size: 13px;
+  height: 34px;
+}
+.reference-modes button[aria-pressed="true"] {
+  background: #303034;
+  color: white;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.reference-dialog p {
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 10px 0 16px;
+}
+.reference-toggle {
+  color: #eee;
+  cursor: pointer;
+  margin-bottom: 14px;
+  width: fit-content;
+}
+.reference-toggle input,
+.reference-time input {
+  margin: 0;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--mint);
+}
+.row-picker {
+  background: #09090a;
+  overflow: hidden;
+  border-radius: 9px;
+}
+.row-frame {
+  position: relative;
+  margin: auto;
+  overflow: hidden;
+  touch-action: none;
+  cursor: crosshair;
+  user-select: none;
+}
+.row-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.row-box {
+  position: absolute;
+  display: flex;
+  outline: 2px solid var(--mint);
+  outline-offset: -2px;
+  box-shadow: 0 0 0 200vmax #030305a6;
+  pointer-events: none;
+}
+.row-box span {
+  flex: 1;
+}
+.row-box span + span {
+  border-left: 1px dashed #ffffffa0;
+}
+.reference-time {
+  margin: 12px 0;
+  gap: 14px;
+  font: 12px var(--mono, monospace);
+}
+.reference-time input {
+  flex: 1;
+  cursor: pointer;
+}
+.row-values {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.row-values label,
+.reference-dialog small {
+  color: #adadb4;
+  font-size: 12px;
+}
+.row-values input,
+.row-values select {
+  padding: 6px;
+  margin: 4px 0;
+  height: 32px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.reference-dialog footer {
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reference-dialog footer button {
+  flex-shrink: 0;
+}
+@media (hover: hover) {
+  .ref-chip button:hover,
+  .reference-source button:hover,
+  .reference-modes button[aria-pressed="false"]:hover {
+    background: #ffffff0c;
+    color: white;
+  }
+}
+@media (max-width: 635px) {
+  .row-values {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .reference-modes {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.reference-dialog .dialog-content {
+  padding: 18px 22px;
+}
+.reference-dialog header,
+.reference-source {
+  margin-bottom: 12px;
+}
+.reference-dialog footer {
+  position: sticky;
+  bottom: -18px;
+  background: #19191b;
+  padding-bottom: 12px;
+  margin-bottom: -12px;
+}
+.reference-dialog button.primary {
+  color: #111;
+  background: #f2f2f4;
+}
+.reference-dialog .reference-source button {
+  flex-shrink: 0;
+}

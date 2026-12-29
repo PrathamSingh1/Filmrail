@@ -79,3 +79,19 @@ test("retry restores the failed version's style and parent", () => {
     request,
   );
 });
+
+test("reference selection persists across revisions without replaying derived scene data", () => {
+  const referenceStyle = {
+    mode: "graphic",
+    board: { count: 7, x: 0.3, y: 0.2, width: 0.68, height: 0.315, time: 143 },
+  };
+  const prior = {
+    referenceId: "demo",
+    options: { referenceStyle, referenceScenes: [{ layout: "glow" }] },
+  };
+  const defaults = editDefaults(prior);
+  assert.deepEqual(defaults.referenceStyle, referenceStyle);
+  assert.ok(!("referenceScenes" in defaults));
+  assert.equal(retryRequest(prior).referenceId, "demo");
+  assert.deepEqual(retryRequest(prior).options.referenceStyle, referenceStyle);
+});

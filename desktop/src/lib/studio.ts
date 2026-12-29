@@ -39,7 +39,19 @@ export type Brand = {
   font: "Arial" | "SF Pro Display" | "Verdana";
   uppercase: boolean;
 };
+export type ReferenceStyle = {
+  mode: "auto" | "graphic" | "footage" | "grade";
+  board?: {
+    time: number;
+    count: number;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+};
 export type EditOptions = {
+  referenceStyle?: ReferenceStyle;
   brand?: Brand;
   soundtrackId?: string;
   stylePad?: StylePoint;
@@ -52,7 +64,7 @@ export type Draft = {
   marks?: Mark[];
   options: EditOptions;
   sources: Asset[];
-  reference?: Asset;
+  reference?: Asset | null;
   prompt: string;
   model: string;
   effort: string;
@@ -74,6 +86,12 @@ export type EditingEvent = {
 };
 export type Run = {
   options?: EditOptions & {
+    referenceScenes?: {
+      layout: string;
+      start: number;
+      accent: number[];
+      base: number[];
+    }[];
     ranges?: SourceRange[];
     marks?: Mark[];
     parentId?: string;
@@ -251,9 +269,24 @@ export function startedActions(run: Run) {
     .sort((a, b) => Date.parse(a.startedAt!) - Date.parse(b.startedAt!));
 }
 export function editDefaults(run?: Run): EditOptions {
-  const { priority, platform, zoom, captions, brand, soundtrackId } =
-    run?.options ?? emptyDraft().options;
-  return { priority, platform, zoom, captions, brand, soundtrackId };
+  const {
+    priority,
+    platform,
+    zoom,
+    captions,
+    brand,
+    soundtrackId,
+    referenceStyle,
+  } = run?.options ?? emptyDraft().options;
+  return {
+    priority,
+    platform,
+    zoom,
+    captions,
+    brand,
+    soundtrackId,
+    referenceStyle,
+  };
 }
 export const durationOf = (run: Run) =>
   run.timeline?.reduce((sum, c) => sum + c.duration, 0) ?? 0;
