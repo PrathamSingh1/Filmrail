@@ -1,0 +1,11 @@
+{
+  "name": "filmrail",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix core && npm ci --prefix desktop",
+    "build": "npm run build --prefix core && npm run build --prefix desktop && powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1",
+    "start": "desktop\\bin\\Filmrail.exe",
+    "test": "npm test --prefix core && npm test --prefix desktop && node --test daemon/test/*.test.mjs",
+    "package": "npm run build && node scripts/package.mjs"
+  }
+}

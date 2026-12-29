@@ -1,0 +1,9 @@
+backend/src/generated/
+desktop/.cache/
+desktop/bin/
+desktop/dist/
+desktop/AGENTS.md
+release/
+node_modules/
+*.env
+*.log
