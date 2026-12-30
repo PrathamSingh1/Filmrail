@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import {
+  selectedModel,
+  modelSettings,
   reasoningLabels,
   reasoningLevels,
   type ReasoningEffort,
@@ -49,7 +51,7 @@ const descriptions = {
   persistent: "Long-running tasks",
 };
 type Props = {
-  reasoning?: Session["reasoning"];
+  codexModels?: Session["codexModels"];
   models: string[];
   hasReference: boolean;
   preferences: () => void;
@@ -219,7 +221,7 @@ export function FootageShelf({
 
 export function Composer({
   models,
-  reasoning,
+  codexModels = [],
   hasReference,
   preferences,
   draft,
@@ -277,21 +279,39 @@ export function Composer({
         : key === "effort"
           ? "Render quality"
           : "Codex reasoning effort";
-    const current = key === "reasoningEffort" ? level : draft[key];
+    const reasoning = selectedModel(codexModels, draft.options.gptModel);
+    const current =
+      key === "reasoningEffort"
+        ? level
+        : key === "model" && draft.model === "Codex"
+          ? (draft.options.gptModel ?? "Codex")
+          : draft[key];
     const value =
       key === "reasoningEffort"
         ? reasoningLabels[level]
         : key === "effort"
           ? renderSize[current]
-          : current;
+          : draft.model === "Codex"
+            ? (reasoning?.displayName ?? current)
+            : current;
     const choices =
       key === "model"
-        ? models.map((name) => ({
-            id: name,
-            label: name,
-            detail:
-              name === "Codex" ? "ChatGPT account" : "Claude Code account",
-          }))
+        ? [
+            ...models.map((name) => ({
+              id: name,
+              label: name === "Codex" ? "Codex Auto" : name,
+              detail:
+                name === "Codex"
+                  ? (selectedModel(codexModels)?.displayName ??
+                    "ChatGPT account")
+                  : "Claude Code account",
+            })),
+            ...codexModels.map((m) => ({
+              id: m.model,
+              label: m.displayName,
+              detail: "",
+            })),
+          ]
         : key === "effort"
           ? Object.entries(renderSize).map(([label, detail]) => ({
               id: label,
@@ -303,7 +323,7 @@ export function Composer({
               label: reasoningLabels[id],
               detail:
                 id === "auto"
-                  ? reasoning
+                  ? reasoning?.defaultLevel
                     ? "Model default · " +
                       reasoningLabels[reasoning.defaultLevel]
                     : "Model default"
@@ -341,7 +361,7 @@ export function Composer({
               transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
             >
               <small>
-                {key === "model" ? "Connected editors" : title}
+                {title}
                 {key === "reasoningEffort" && reasoning && (
                   <span>{reasoning.model}</span>
                 )}
@@ -359,13 +379,23 @@ export function Composer({
                           reasoningEffort: id as ReasoningEffort,
                         },
                       });
-                    else update({ [key]: id });
+                    else if (key === "model" && id !== "Claude") {
+                      const settings = modelSettings(
+                        codexModels,
+                        id === "Codex" ? undefined : id,
+                        level,
+                      );
+                      update({
+                        model: "Codex",
+                        options: { ...draft.options, ...settings },
+                      });
+                    } else update({ [key]: id });
                     setMenu(null);
                   }}
                 >
                   <span>
                     {label}
-                    <small>{detail}</small>
+                    {detail && <small>{detail}</small>}
                   </span>
                   {current === id && <Check />}
                 </button>

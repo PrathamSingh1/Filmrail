@@ -1,4 +1,8 @@
-import { inspectAccount, accountIssue } from "../services/accounts.js";
+import {
+  inspectAccount,
+  accountIssue,
+  modelIssue,
+} from "../services/accounts.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { access } from "node:fs/promises";
@@ -151,6 +155,13 @@ studio.post("/projects/:id/runs", async (req, res) => {
     return res
       .status(403)
       .json({ error: "Check your signed-in CLI account and reconnect." });
+  if (edit.model === "Codex") {
+    const problem = modelIssue(
+      res.locals.account.codexModels ?? [],
+      edit.options,
+    );
+    if (problem) return res.status(400).json({ error: problem });
+  }
   const result = await inspectAccount(edit.model);
   const issue = accountIssue(result, res.locals.account.email);
   if (issue)

@@ -1142,6 +1142,10 @@ button.paper:hover:not(:disabled) {
   display: block;
   width: 15px;
 }
+.selector.model .menu button {
+  padding-block: 6px;
+}
+.selector.model .menu,
 .reasoningEffort .menu {
   width: 211px;
   max-height: min(58vh, 450px);
@@ -1159,6 +1163,12 @@ button.paper:hover:not(:disabled) {
 .controls .selector.effort .menu {
   left: auto;
   right: 0;
+}
+.controls .selector.model > button span {
+  max-width: 124px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @container (max-width: 510px) {
   .composer .controls {
@@ -1178,7 +1188,16 @@ button.paper:hover:not(:disabled) {
     left: -50px;
   }
 }
-@container (max-width: 415px) {
+@container (max-width: 470px) {
+  .composer.compact .controls {
+    flex-wrap: nowrap;
+  }
+  .compact .controls .selector.model {
+    min-width: 0;
+  }
+  .compact .controls .selector.model > button {
+    max-width: 100%;
+  }
   .controls .selector.effort > button > svg:first-child {
     display: block;
   }
@@ -1188,7 +1207,7 @@ button.paper:hover:not(:disabled) {
   }
 }
 
-@container (max-width: 350px) {
+@container (max-width: 380px) {
   .compact .controls {
     gap: 0;
   }
@@ -1201,7 +1220,7 @@ button.paper:hover:not(:disabled) {
     padding-inline: 5px;
   }
 }
-@container (max-width: 300px) {
+@container (max-width: 335px) {
   .compact .controls .selector.reasoningEffort > button > svg:first-child {
     display: none;
   }

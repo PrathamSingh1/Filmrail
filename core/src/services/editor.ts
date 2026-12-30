@@ -223,10 +223,14 @@ async function edit(
             signal,
             saved,
             options.reasoningEffort,
+            options.gptModel,
           );
           planner =
             model === "Codex"
-              ? "Codex · " + (options.reasoningEffort ?? "auto") + " reasoning"
+              ? (options.gptModel ?? "Codex Auto") +
+                " · " +
+                (options.reasoningEffort ?? "auto") +
+                " reasoning"
               : model;
           cutawayOrder = result.order;
           if (!saved) tags = result.tags;

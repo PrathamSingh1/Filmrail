@@ -196,7 +196,11 @@ function Turn({
     <article className="turn">
       <header className="turn-meta">
         <span>Version {version}</span>
-        <span>{run.model}</span>
+        <span>
+          {run.model === "Codex"
+            ? (run.options?.gptModel ?? "Codex Auto")
+            : run.model}
+        </span>
         <time dateTime={run.startedAt}>
           {new Date(run.startedAt).toLocaleTimeString(undefined, {
             hour: "2-digit",

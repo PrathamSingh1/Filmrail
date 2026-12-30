@@ -31,6 +31,8 @@ import {
 } from "lucide-react";
 import {
   request,
+  selectedModel,
+  modelSettings,
   reasoningLevels,
   reasoningLabels,
   type ReasoningEffort,
@@ -408,6 +410,7 @@ export function Dialog({
     name: string,
     folderId: string,
     reasoningEffort?: ReasoningEffort,
+    gptModel?: string,
   ) => Promise<void>;
   defaults: DraftSettings;
   session: Session;
@@ -416,6 +419,13 @@ export function Dialog({
   const project = typeof value === "object" ? value : null;
   const [name, setName] = useState(project?.name ?? "");
   const [folder, setFolder] = useState(project?.folderId ?? "");
+  const [codex, setCodex] = useState(() =>
+    modelSettings(
+      session.codexModels,
+      defaults.gptModel,
+      defaults.reasoningEffort,
+    ),
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -577,14 +587,13 @@ export function Dialog({
                 save(
                   String(form.get("model")),
                   String(form.get("effort")),
-                  reasoningLevels(session.reasoning).find(
-                    (level) => level === form.get("reasoningEffort"),
-                  ),
+                  codex.reasoningEffort,
+                  codex.gptModel,
                 );
               }}
             >
               <label>
-                Default AI model
+                Default editor
                 <select name="model" defaultValue={defaults.model}>
                   {session.connected.map((model) => (
                     <option key={model}>{model}</option>
@@ -592,19 +601,52 @@ export function Dialog({
                 </select>
               </label>
               {session.connected.includes("Codex") && (
-                <label>
-                  Default Codex reasoning
-                  <select
-                    name="reasoningEffort"
-                    defaultValue={defaults.reasoningEffort ?? "auto"}
-                  >
-                    {reasoningLevels(session.reasoning).map((level) => (
-                      <option key={level} value={level}>
-                        {reasoningLabels[level]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <>
+                  <label>
+                    Default GPT model
+                    <select
+                      name="gptModel"
+                      value={codex.gptModel ?? ""}
+                      onChange={(e) =>
+                        setCodex(
+                          modelSettings(
+                            session.codexModels,
+                            e.target.value,
+                            codex.reasoningEffort,
+                          ),
+                        )
+                      }
+                    >
+                      <option value="">Codex Auto</option>
+                      {session.codexModels?.map((model) => (
+                        <option key={model.model} value={model.model}>
+                          {model.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Default Codex reasoning
+                    <select
+                      name="reasoningEffort"
+                      value={codex.reasoningEffort}
+                      onChange={(e) =>
+                        setCodex({
+                          ...codex,
+                          reasoningEffort: e.target.value as ReasoningEffort,
+                        })
+                      }
+                    >
+                      {reasoningLevels(
+                        selectedModel(session.codexModels, codex.gptModel),
+                      ).map((level) => (
+                        <option key={level} value={level}>
+                          {reasoningLabels[level]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
               )}
               <label>
                 Default render quality
@@ -745,5 +787,6 @@ export function Dialog({
 type DraftSettings = {
   model: string;
   effort: string;
+  gptModel?: string;
   reasoningEffort?: ReasoningEffort;
 };

@@ -109,6 +109,7 @@ export function plannerArgs(
   model: Provider,
   schemaPath: string,
   effort?: ReasoningEffort,
+  gptModel?: string,
 ) {
   return model === "Codex"
     ? [
@@ -128,6 +129,7 @@ export function plannerArgs(
         'web_search="disabled"',
         "-c",
         'forced_login_method="chatgpt"',
+        ...(gptModel ? ["--model", gptModel] : []),
         ...(effort && effort !== "auto"
           ? ["-c", "model_reasoning_effort=" + JSON.stringify(effort)]
           : []),
@@ -156,10 +158,11 @@ export async function directEdit(
   signal: AbortSignal,
   saved?: Decision,
   reasoningEffort?: ReasoningEffort,
+  gptModel?: string,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "filmrail-"));
   const schemaPath = join(cwd, "decision.json");
-  const args = plannerArgs(model, schemaPath, reasoningEffort);
+  const args = plannerArgs(model, schemaPath, reasoningEffort, gptModel);
   try {
     signal.throwIfAborted();
     const tagClips = !saved && cutaways.length > 0;

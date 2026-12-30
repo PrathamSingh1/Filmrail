@@ -157,25 +157,72 @@ async function readCodex(method: "account/read" | "model/list") {
   }
 }
 
-export async function codexReasoning() {
+export const gptModel = z
+  .string()
+  .max(100)
+  .regex(/^gpt-[a-z0-9][a-z0-9._-]*$/i);
+
+const catalogEntry = z.object({
+  model: gptModel,
+  displayName: z.string().optional(),
+  hidden: z.boolean().optional(),
+  isDefault: z.boolean(),
+  defaultReasoningEffort: z.string(),
+  supportedReasoningEfforts: z.array(z.object({ reasoningEffort: z.string() })),
+});
+
+export function availableModels(entries: unknown[]) {
+  return entries.flatMap((entry) => {
+    const parsed = catalogEntry.safeParse(entry);
+    if (!parsed.success || parsed.data.hidden) return [];
+    const {
+      model,
+      displayName,
+      isDefault,
+      defaultReasoningEffort,
+      supportedReasoningEfforts,
+    } = parsed.data;
+    const levels = reasoningEffort.options.filter((level) =>
+      supportedReasoningEfforts.some((item) => item.reasoningEffort === level),
+    );
+    return [
+      {
+        model,
+        displayName: displayName || model,
+        isDefault,
+        defaultLevel: reasoningEffort.safeParse(defaultReasoningEffort).data,
+        levels,
+      },
+    ];
+  });
+}
+
+export async function listCodexModels() {
   try {
     const { data } = await readCodex("model/list");
-    const model = data.find((entry: { isDefault: boolean }) => entry.isDefault);
-    if (!model) return;
-    const levels = reasoningEffort.options.filter((level) =>
-      model.supportedReasoningEfforts.some(
-        (item: { reasoningEffort: string }) => item.reasoningEffort === level,
-      ),
-    );
-    return {
-      model: model.model as string,
-      defaultLevel: model.defaultReasoningEffort as string,
-      levels,
-    };
+    return availableModels(data);
   } catch {
-    // Model discovery is optional. A failed lookup must never block sign-in.
-    return;
+    // Keep automatic model selection available when discovery times out.
+    return [];
   }
+}
+
+export function modelIssue(
+  models: ReturnType<typeof availableModels>,
+  options: { gptModel?: string; reasoningEffort?: string },
+) {
+  const selected = models.find((m) =>
+    options.gptModel ? m.model === options.gptModel : m.isDefault,
+  );
+  if (options.gptModel && !selected)
+    return "This GPT model is unavailable. Choose another model or use Codex Auto.";
+  if (
+    selected &&
+    options.reasoningEffort &&
+    options.reasoningEffort !== "auto" &&
+    !selected.levels.some((level) => level === options.reasoningEffort)
+  )
+    return "This model does not support that reasoning effort. Choose a different level or Auto.";
 }
 
 async function readClaude() {

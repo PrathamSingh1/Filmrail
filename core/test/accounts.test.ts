@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   accountIssue,
+  availableModels,
+  modelIssue,
   retryProbe,
   verifyIdentity,
 } from "../src/services/accounts.js";
@@ -46,4 +48,41 @@ test("retry temporary CLI failures but never accept an unverified or different u
     accountIssue({ model: "Codex", status: "unavailable" }, "a@example.org")!,
     /three attempts/,
   );
+});
+
+test("Codex offers only visible GPT models and checks each model's reasoning levels", () => {
+  const entry = {
+    model: "gpt-test",
+    displayName: "GPT Test",
+    isDefault: true,
+    defaultReasoningEffort: "low",
+    supportedReasoningEfforts: [
+      { reasoningEffort: "low" },
+      { reasoningEffort: "future" },
+    ],
+  };
+  const catalog = availableModels([
+    entry,
+    { ...entry, model: "gpt-hidden", hidden: true },
+    { ...entry, model: "bad" },
+    null,
+  ]);
+  assert.deepEqual(catalog, [
+    {
+      model: "gpt-test",
+      displayName: "GPT Test",
+      isDefault: true,
+      defaultLevel: "low",
+      levels: ["low"],
+    },
+  ]);
+  assert.equal(
+    modelIssue(catalog, { gptModel: "gpt-test", reasoningEffort: "low" }),
+    undefined,
+  );
+  assert.ok(
+    modelIssue(catalog, { gptModel: "gpt-test", reasoningEffort: "high" }),
+  );
+  assert.ok(modelIssue(catalog, { gptModel: "gpt-hidden" }));
+  assert.equal(modelIssue([], { reasoningEffort: "auto" }), undefined);
 });

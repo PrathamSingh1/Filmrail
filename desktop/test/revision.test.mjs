@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   reasoningLevels,
+  modelSettings,
   retryRequest,
   templateBrief,
   startedActions,
@@ -112,4 +113,17 @@ test("Codex choices reflect the model and persist through revisions and retries"
   assert.equal(retryRequest(run).options.reasoningEffort, "xhigh");
   assert.equal(retryRequest(run).effort, "Low");
   assert.equal(editDefaults({}).reasoningEffort, undefined);
+});
+
+test("changing GPT models keeps supported effort and resets incompatible effort", () => {
+  const models = [
+    { model: "gpt-a", isDefault: true, levels: ["low", "high"] },
+    { model: "gpt-b", levels: ["high"] },
+  ];
+  const options = modelSettings(models, "gpt-b", "high");
+  assert.deepEqual(options, { gptModel: "gpt-b", reasoningEffort: "high" });
+  assert.equal(modelSettings(models, "gpt-b", "low").reasoningEffort, "auto");
+  assert.equal(modelSettings(models, undefined, "low").reasoningEffort, "low");
+  assert.equal(editDefaults({ options }).gptModel, "gpt-b");
+  assert.equal(retryRequest({ options }).options.gptModel, "gpt-b");
 });

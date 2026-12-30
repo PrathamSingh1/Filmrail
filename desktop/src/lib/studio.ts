@@ -11,12 +11,15 @@ export const reasoningLabels = {
   persistent: "Persistent",
 };
 export type ReasoningEffort = keyof typeof reasoningLabels;
+export type CodexModel = {
+  model: string;
+  displayName: string;
+  isDefault: boolean;
+  defaultLevel?: ReasoningEffort;
+  levels: ReasoningEffort[];
+};
 export type Session = {
-  reasoning?: {
-    model: string;
-    defaultLevel: ReasoningEffort;
-    levels: ReasoningEffort[];
-  };
+  codexModels?: CodexModel[];
   id: string;
   email: string;
   connected: Provider[];
@@ -66,15 +69,32 @@ export type ReferenceStyle = {
     height: number;
   };
 };
-export function reasoningLevels(
-  info?: Session["reasoning"],
-): ReasoningEffort[] {
+export function selectedModel(models: CodexModel[] = [], id?: string) {
+  return models.find((m) => (id ? m.model === id : m.isDefault));
+}
+export function modelSettings(
+  models: CodexModel[] | undefined,
+  id?: string,
+  effort?: ReasoningEffort,
+) {
+  const selected = selectedModel(models, id);
+  return {
+    gptModel: id && selected ? id : undefined,
+    reasoningEffort:
+      effort &&
+      reasoningLevels(selected ?? selectedModel(models)).includes(effort)
+        ? effort
+        : ("auto" as const),
+  };
+}
+export function reasoningLevels(info?: CodexModel): ReasoningEffort[] {
   return [
     "auto",
     ...(info?.levels ?? (["low", "medium", "high", "xhigh"] as const)),
   ];
 }
 export type EditOptions = {
+  gptModel?: string;
   reasoningEffort?: ReasoningEffort;
   referenceStyle?: ReferenceStyle;
   brand?: Brand;
@@ -295,6 +315,7 @@ export function startedActions(run: Run) {
 }
 export function editDefaults(run?: Run): EditOptions {
   const {
+    gptModel,
     reasoningEffort,
     priority,
     platform,
@@ -305,6 +326,7 @@ export function editDefaults(run?: Run): EditOptions {
     referenceStyle,
   } = run?.options ?? emptyDraft().options;
   return {
+    gptModel,
     reasoningEffort,
     priority,
     platform,

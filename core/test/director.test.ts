@@ -129,3 +129,24 @@ test("reasoning only overrides explicit Codex plans and leaves render settings a
     false,
   );
 });
+
+test("explicit GPT selection and reasoning reach Codex together and stay out of Claude", () => {
+  const options = editOptions.parse({
+    gptModel: "gpt-test",
+    reasoningEffort: "high",
+  });
+  const args = plannerArgs(
+    "Codex",
+    "schema",
+    options.reasoningEffort,
+    options.gptModel,
+  );
+  assert.equal(args[args.indexOf("--model") + 1], "gpt-test");
+  assert.ok(args.includes('model_reasoning_effort="high"'));
+  assert.equal(plannerArgs("Codex", "schema").includes("--model"), false);
+  assert.deepEqual(
+    plannerArgs("Claude", "schema", "high", "gpt-test"),
+    plannerArgs("Claude", "schema"),
+  );
+  assert.equal(editOptions.safeParse({ gptModel: "--help" }).success, false);
+});

@@ -1,4 +1,4 @@
-import { provider, reasoningEffort } from "../services/accounts.js";
+import { provider, reasoningEffort, gptModel } from "../services/accounts.js";
 import { z } from "zod";
 
 export const id = z.uuid();
@@ -8,6 +8,7 @@ export const projectEdit = named
   .extend({ folderId: id.nullable().optional() });
 const unit = z.number().min(0).max(1);
 export const editOptions = z.object({
+  gptModel: gptModel.optional(),
   reasoningEffort: reasoningEffort.or(z.literal("auto")).optional(),
   parentId: id.optional(),
   referenceStyle: z

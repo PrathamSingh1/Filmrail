@@ -3,13 +3,14 @@ import { Router, type Request, type RequestHandler } from "express";
 import { db } from "../lib/db.js";
 import {
   connectedAccounts,
-  codexReasoning,
+  listCodexModels,
   accountIssue,
   provider,
   type Provider,
 } from "../services/accounts.js";
 
 type Session = {
+  codexModels?: Awaited<ReturnType<typeof listCodexModels>>;
   id: string;
   email: string;
   connected: Provider[];
@@ -44,11 +45,13 @@ function current(req: Request) {
   if (session && session.expires > Date.now()) return session;
   revoke(id);
 }
-async function profile({ id, email, connected, preferred }: Session) {
-  const reasoning = connected.includes("Codex")
-    ? await codexReasoning()
-    : undefined;
-  return { id, email, connected, preferred, reasoning };
+async function profile(session: Session) {
+  const { id, email, connected, preferred } = session;
+  const codexModels = connected.includes("Codex")
+    ? await listCodexModels()
+    : [];
+  session.codexModels = codexModels;
+  return { id, email, connected, preferred, codexModels };
 }
 export const requireAccount: RequestHandler = (req, res, next) => {
   const session = current(req);

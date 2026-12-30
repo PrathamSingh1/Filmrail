@@ -5,7 +5,7 @@ import {
   type Template,
 } from "../components/LibraryTools";
 import {
-  reasoningLevels,
+  modelSettings,
   type ReasoningEffort,
   templateBrief,
   editDefaults,
@@ -59,6 +59,7 @@ import {
 const blank = (id: string): Tab => ({ id, name: "Untitled project" });
 const empty: Workspace = { projects: [], folders: [], assets: [] };
 type Defaults = Pick<Draft, "model" | "effort"> & {
+  gptModel?: string;
   reasoningEffort?: ReasoningEffort;
 };
 export default function Page() {
@@ -115,7 +116,11 @@ function Studio({
     ...fresh,
     model: defaults.model,
     effort: defaults.effort,
-    options: { reasoningEffort: defaults.reasoningEffort, ...fresh.options },
+    options: {
+      gptModel: defaults.gptModel,
+      reasoningEffort: defaults.reasoningEffort,
+      ...fresh.options,
+    },
   };
   const draft = {
     ...savedDraft,
@@ -176,11 +181,11 @@ function Studio({
         setDefaults({
           model: activeModel(session, prefs.model),
           effort: prefs.effort,
-          reasoningEffort: reasoningLevels(session.reasoning).includes(
+          ...modelSettings(
+            session.codexModels,
+            prefs.gptModel,
             prefs.reasoningEffort,
-          )
-            ? prefs.reasoningEffort
-            : "auto",
+          ),
         });
       } catch {
         localStorage.removeItem(storageKey);
@@ -272,16 +277,22 @@ function Studio({
     name: string,
     folderId: string,
     reasoningEffort?: ReasoningEffort,
+    gptModel?: string,
   ) {
     if (modal === "settings") {
-      const settings = { model: name, effort: folderId, reasoningEffort };
+      const settings = {
+        model: name,
+        effort: folderId,
+        reasoningEffort,
+        gptModel,
+      };
       setDefaults(settings);
       localStorage.setItem(storageKey, JSON.stringify(settings));
       if (!latest)
         update({
           model: name,
           effort: folderId,
-          options: { ...draft.options, reasoningEffort },
+          options: { ...draft.options, reasoningEffort, gptModel },
         });
     } else if (modal === "folder") {
       const folder = await request<Project>("/folders", { name });
@@ -510,6 +521,8 @@ function Studio({
               prompt,
               options: {
                 ...draft.options,
+                gptModel:
+                  draft.model === "Codex" ? draft.options.gptModel : undefined,
                 reasoningEffort:
                   draft.model === "Codex"
                     ? draft.options.reasoningEffort
@@ -599,7 +612,7 @@ function Studio({
       )}
       <Composer
         models={session.connected}
-        reasoning={session.reasoning}
+        codexModels={session.codexModels}
         preferences={() => setModal("preferences")}
         key={current}
         draft={draft}
