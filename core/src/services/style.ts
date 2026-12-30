@@ -1,3 +1,5 @@
+import { createHash, randomUUID } from "node:crypto";
+import { readFile, writeFile, rename, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -16,6 +18,17 @@ const scenes = z
       start: z.number().nonnegative(),
       motion: unit,
       pullBack: z.boolean().optional(),
+      caption: z
+        .object({
+          line: unit,
+          center: unit,
+          height: unit,
+          light: z.boolean(),
+          caps: z.boolean(),
+          accent: rgb.nullable(),
+          samples: z.number().int().positive(),
+        })
+        .optional(),
       typeSize: unit,
       line: unit,
       base: rgb,
@@ -41,7 +54,6 @@ export type Composition = {
   shots: Shots;
   cues: Word[];
   motion: boolean;
-
   brand?: Options["brand"];
   zone: (typeof zones)[Platform];
 };
@@ -105,6 +117,27 @@ export async function inspectStyle(
 ) {
   if (settings?.board && settings.board.time >= asset.duration)
     throw Error("Select a frame before the end of the reference.");
+  // Imported assets are immutable. Changing the mode or crop must invalidate the measurements.
+  signal.throwIfAborted();
+  const fingerprint = createHash("sha256")
+    .update(
+      JSON.stringify([
+        asset.duration,
+        settings?.mode ?? "auto",
+        settings?.board,
+      ]),
+    )
+    .digest("hex")
+    .slice(0, 20);
+  const cache = file(asset.id, ".reference-v2.json");
+  try {
+    const prior = JSON.parse(
+      await readFile(cache, { encoding: "utf8", signal }),
+    );
+    if (prior.fingerprint === fingerprint) return scenes.parse(prior.shots);
+  } catch {
+    signal.throwIfAborted();
+  }
   const result = await worker(
     "style",
     {
@@ -116,7 +149,19 @@ export async function inspectStyle(
     signal,
     report,
   );
-  return scenes.parse(result);
+  const shots = scenes.parse(result);
+  const temporary = cache + "." + randomUUID();
+  try {
+    await writeFile(temporary, JSON.stringify({ fingerprint, shots }), {
+      signal,
+    });
+    await rename(temporary, cache);
+  } catch {
+    signal.throwIfAborted();
+  } finally {
+    await rm(temporary, { force: true }).catch(() => {});
+  }
+  return shots;
 }
 
 // Panels have no time axis. Share the cut evenly, then snap changes to nearby speech.

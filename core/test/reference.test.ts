@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { measureFrames } from "../src/services/reference.js";
@@ -120,3 +122,18 @@ test("reject out-of-bounds and oversized reference boards", () => {
   ])
     assert.equal(valid(invalid), false);
 });
+
+const python =
+  process.platform === "win32"
+    ? ".cache/style-env/Scripts/python.exe"
+    : ".cache/style-env/bin/python";
+test(
+  "measure caption samples, preserve pixels and keep expressions visible",
+  { skip: !existsSync(python) || !existsSync(".cache/models/yunet.onnx") },
+  () => {
+    execFileSync(python, ["-I", "test/reference_pixels.py"], {
+      windowsHide: true,
+      stdio: "pipe",
+    });
+  },
+);

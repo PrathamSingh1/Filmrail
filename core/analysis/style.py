@@ -9,6 +9,77 @@ import numpy as np
 cv2.setNumThreads(2)
 
 
+def caption_candidate(rgb):
+    """Find a compact text row with a consistent baseline, weight and outline."""
+    h, w = rgb.shape[:2]
+    gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
+    vivid = (rgb.max(axis=2) > 169) & (np.ptp(rgb, axis=2) > 95)
+    best = None
+    for light, mask in [(True, (gray > 198) | vivid), (False, gray < 46)]:
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype('uint8'))
+        letters = [(x, y, a, b, pixels, idx) for idx, (x, y, a, b, pixels) in enumerate(stats.tolist())
+                   if idx and .016*h < b < .087*h and .1*b < a < 2.3*b and
+                   .16 < pixels/(a*b) < .97 and y > .08*h and y+b < .92*h]
+        for _, y, _, size, _, _ in letters[:60]:
+            aligned = sorted(p for p in letters if abs(p[1]+p[3]-y-size)<.2*size
+                             and .72*size <= p[3] <= 1.28*size)
+            if len(aligned)<3:
+                continue
+            groups = [[]]
+            for p in aligned:
+                if groups[-1] and p[0]-groups[-1][-1][0]-groups[-1][-1][2] > size*1.4:
+                    groups.append([])
+                groups[-1].append(p)
+            row = max(groups, key=len)
+            x0, x1 = row[0][0], row[-1][0]+row[-1][2]
+            if len(row)<3 or not .09*w < x1-x0 < .92*w:
+                continue
+            top, bottom = min(p[1] for p in row), max(p[1]+p[3] for p in row)
+            region = np.s_[top-2:bottom+2, max(0,x0-2):x1+2]
+            letters_mask = np.isin(labels[region], [p[5] for p in row])
+            border = cv2.dilate(letters_mask.astype('uint8'), np.ones((3,3),'uint8')).astype(bool) & ~letters_mask
+            surround = gray[region][border]
+            if not surround.size:
+                continue
+            contrast = float(np.mean(surround < 112 if light else surround > 152))
+            if contrast < .42:
+                continue
+            score = min(12,len(row))*contrast
+            if best and score <= best['score']:
+                continue
+            fill = rgb[region][letters_mask]
+            bright = fill[np.ptp(fill,axis=1)>95]
+            tint = np.median(bright,axis=0).astype(int).tolist() if len(bright)>.14*len(fill) else None
+            heights = [p[3] for p in row]
+            best = dict(y=(top+bottom)/(2*h),x=(x0+x1)/(2*w),height=float(np.median(heights))/h,
+                        width=(x1-x0)/w, light=light, score=score, accent=tint,
+                        caps=bool(np.std(heights)/np.mean(heights)<.08))
+    return best
+
+
+def caption_style(samples, sampled):
+    if not samples:
+        return None
+    # Vote once per sampled frame. Texture, eyes and logos shouldn't set the subtitle style.
+    def neighbors(row):
+        return [s for s in samples if abs(s['y']-row['y'])<.018
+                and abs(s['height']-row['height']) < .009 and s['light']==row['light']]
+    group = max((neighbors(r) for r in samples), key=len)
+    if len(group)<max(3, sampled*.14):
+        return None
+    med = lambda key: float(np.median([s[key] for s in group]))
+    if len(group)>5 and np.std([s['width'] for s in group])<.016:
+        return None
+    accents = [s['accent'] for s in group if s['accent']]
+    accent = None
+    if len(accents)>=max(2,.04*len(group)):
+        accent = np.median(accents,axis=0).astype(int).tolist()
+    return dict(line=round(med('y'),4), center=round(med('x'),4),
+                height=round(med('height'),4), light=group[0]['light'],
+                caps=bool(np.mean([s['caps'] for s in group])>.67),
+                accent=accent, samples=len(group))
+
+
 def type_band(gray):
     # Find rows of similarly sized high-contrast components, ignoring borders.
     h, w = gray.shape
@@ -106,18 +177,28 @@ def zoom_delta(previous, sample):
 
 def read_sequence(source, duration, mode):
     stream = source.streams.video[0]
-    stream.thread_type = 'AUTO'
+    stream.codec_context.thread_type = 'AUTO'
     stream.codec_context.thread_count = 3
     interval = max(.125, duration/2400)
     next_time = 0
     previous = None
     shots = []
     last_progress = -1
+    samples = []
+    sampled = 0
+    sample_interval = max(.4, duration/320)
     for frame in source.decode(stream):
         time = max(0, float((frame.pts - (stream.start_time or 0))*stream.time_base))
         if time < next_time - .001:
             continue
         next_time = (int((time+.001)/interval)+1)*interval
+        if time >= sampled*sample_interval:
+            sampled += 1
+            factor = min(1, 576/max(frame.width, frame.height))
+            thumb = frame.reformat(width=max(1, round(frame.width*factor)), height=max(1, round(frame.height*factor)), format='rgb24').to_ndarray()
+            candidate = caption_candidate(np.ascontiguousarray(np.rot90(thumb, round(frame.rotation/90))))
+            if candidate:
+                samples.append(candidate)
         rgb = read_frame(frame, True)
         sample = cv2.resize(rgb, (48, 48), interpolation=cv2.INTER_AREA)
         change = float(cv2.absdiff(previous, sample).mean()) if previous is not None else 0
@@ -138,15 +219,22 @@ def read_sequence(source, duration, mode):
         if progress > last_progress:
             print(progress, flush=True)
             last_progress = progress
+    captions = caption_style(samples, sampled)
     for shot in shots:
+        if captions and mode != 'graphic':
+            shot.update(caption=captions, typography=True, layout='footage', line=captions['line'],
+                        typeSize=captions['height'], ink=255 if captions['light'] else 0)
+        elif shot['layout']=='footage':
+            shot.update(typography=False, typeSize=.032, line=.72, ink=255)
         shot['pullBack'] = shot.pop('radial') < -2
     return shots
 
 
-config = json.load(sys.stdin.buffer)
-with av.open(config['input'], options={'protocol_whitelist': 'file,pipe',
-                                      'format_whitelist': 'mov,matroska,webm,avi,mpegts'}) as source:
-    board = config.get('board')
-    result = (read_board(source, board, config['mode']) if board else
-              read_sequence(source, config['duration'], config['mode']))
-    print(json.dumps(result))
+if __name__ == '__main__':
+    config = json.load(sys.stdin.buffer)
+    with av.open(config['input'], options={'protocol_whitelist': 'file,pipe',
+                                          'format_whitelist': 'mov,matroska,webm,avi,mpegts'}) as source:
+        board = config.get('board')
+        result = (read_board(source, board, config['mode']) if board else
+                  read_sequence(source, config['duration'], config['mode']))
+        print(json.dumps(result))

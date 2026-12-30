@@ -100,27 +100,115 @@ def font(name, size):
     return ImageFont.load_default(size)
 
 
-def write_line(canvas, text, y, scale, color, elapsed, settings, shadow):
+class CaptionPlacement:
+    """Keep the reference baseline until it collides with the source speaker."""
+    def __init__(self):
+        self.detector = cv2.FaceDetectorYN.create('.cache/models/yunet.onnx', '', (320, 320), .65)
+        self.next_sample = 0
+        self.blocked = []
+        self.last_seen = -1
+        self.last_line = None
+        self.previous = None
+
+    def position(self, rgb, target, height, zone, time):
+        if time >= self.next_sample:
+            self.next_sample = time+.23
+            scale = 480/max(rgb.shape[:2])
+            sample = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+            h, w = sample.shape[:2]
+            small = cv2.resize(sample, (24, 24))
+            if self.previous is not None and cv2.absdiff(small,self.previous).mean()>37:
+                self.blocked = []
+                self.last_line = None
+            self.previous = small
+            self.detector.setInputSize((w, h))
+            faces = self.detector.detect(cv2.cvtColor(sample, cv2.COLOR_RGB2BGR))[1]
+            if faces is not None:
+                self.blocked = [(float(min(f[5],f[7])/h)-.068, float(max(f[11],f[13])/h)+.054)
+                                for f in faces if f[2]>.12*w and f[3]>.10*h]
+                self.last_seen = time
+            elif time-self.last_seen > .8:
+                self.blocked = []
+                self.last_line = None
+
+        top = zone['top'] + height/2 + .009
+        bottom = 1-zone['bottom']-height/2-.009
+        target = max(top, min(bottom, target))
+        def clear(line):
+            return all(line+height/2 < a or line-height/2 > b for a,b in self.blocked)
+        # Hold the safe alternative until a cut or sustained absence of faces.
+        if self.blocked and self.last_line is not None and top <= self.last_line <= bottom and clear(self.last_line):
+            return self.last_line
+        if not clear(target):
+            candidates = [min(bottom, max(target, .71)), bottom, max(top,.19), top]
+            target = next((line for line in candidates if clear(line)), top)
+        self.last_line = target
+        return target
+
+
+def draw_caption(rgb, shot, cue, time, settings):
+    if not cue:
+        return
+    profile = shot.get('caption') or {}
+    zone = settings['zone']
+    height = max(.022, min(.05, profile.get('height', .03)))
+    center = profile.get('center', .5)
+    if abs(center-.5)<.04:
+        center = .5
+    target = profile.get('line', .71)
+    placement = settings.get('placement')
+    if placement:
+        target = placement.position(rgb, target, height, zone, time)
+    elif .23 < target < .63:
+        target = .71
+    light = profile.get('light',True)
+    fill = (255,255,255) if light else (18,18,20)
+    accent = profile.get('accent')
+    if settings.get('brand'):
+        fill = ImageColor.getrgb(settings['brand']['color'])
+        accent = None
+    text = cue['text']
+    # Emphasize an actual spoken keyword. No reference text enters the transcript.
+    if not (text.endswith(('!', '?')) or len(text.split()[-1].strip('.,')) >= 7):
+        accent = None
+    write_line(rgb, text, target, height, fill, time-cue['start'], settings, True,
+               caption=True, center=center, accent=accent)
+
+
+def write_line(canvas, text, y, scale, color, elapsed, settings, shadow,
+               caption=False, center=None, accent=None):
     if not text:
         return
     h, w = canvas.shape[:2]
     zone = settings['zone']
-    x = (1+zone['left']-zone['right'])/2
+    x = center if center is not None else (1+zone['left']-zone['right'])/2
     family = settings.get('brand', {}).get('font')
     name = {'Arial': 'arialbd.ttf', 'Verdana': 'verdanab.ttf',
             'SF Pro Display': 'SF-Pro-Display-Bold.otf'}.get(family, 'ariblk.ttf')
-    entry = 1-max(0, 1-elapsed/.16)**3
+    entry = 1 if caption else 1-max(0, 1-elapsed/.16)**3
     maximum = w*(1-zone['left']-zone['right'])
-    size = min(h*scale, maximum*100/max(1, font(name, 100).getlength(text)))
+    sample = font(name, 100)
+    if caption:
+        # The reference measurement is the visible cap height, not the font's em size.
+        box = sample.getbbox("H")
+        scale *= 100/max(1,box[3]-box[1])
+    size = min(h*scale, max(1,maximum-6)*100/max(1, sample.getlength(text)))
     face = font(name, max(1, round(size*(.84+.16*entry))))
-    stroke = max(1, int(size*.035)) if shadow else 0
+    stroke = max(1, round(size*(.065 if caption else .035))) if shadow else 0
     l, t, r, b = face.getbbox(text, stroke_width=stroke)
+    if r<=l or b<=t:
+        return
+    # Restrict all blending to glyph coverage. Background pixels remain untouched.
     image = Image.new('RGBA', (r-l, b-t))
-    ImageDraw.Draw(image).text((-l, -t), text, font=face, fill=color, stroke_width=stroke,
-                               stroke_fill=(250, 250, 250, 220) if sum(color)<300 else (0, 0, 0, 178))
-    left = max(0, round(w*x-image.width/2))
-    top = max(0, round(max(zone['top']*h, min((1-zone['bottom'])*h-image.height,
-                                              h*(y+.025*(1-entry))-image.height/2))))
+    draw = ImageDraw.Draw(image)
+    outline = (0,0,0,235) if sum(color)>260 or accent else (228,228,228,185)
+    draw.text((-l, -t), text, font=face, fill=color, stroke_width=stroke, stroke_fill=outline)
+    if accent:
+        word = text.split()[-1]
+        draw.text((face.getlength(text[:-len(word)])-l,-t),word,font=face,fill=tuple(accent))
+    left = round(max(zone['left']*w, min((1-zone['right'])*w-image.width, w*x-image.width/2)))
+    top = round(max(zone['top']*h, min((1-zone['bottom'])*h-image.height,
+                                      h*(y+.025*(1-entry))-image.height/2)))
     patch = canvas[top:top+image.height, left:left+image.width]
     rgba = np.asarray(image)[:patch.shape[0], :patch.shape[1]]
     alpha = rgba[:, :, 3:4].astype('float32')/255
@@ -152,10 +240,7 @@ def compose(rgb, plate, shot, cue, time, phase, settings, presenter, envelope):
             move = shot['motion']*(1-phase)
         if move:
             rgb = cv2.warpAffine(rgb, cv2.getRotationMatrix2D((w/2, h/2), 0, 1+.105*move), (w, h))
-        if shot['ink'] == 0 and not settings.get('brand'):
-            color = (16, 16, 18)
-        write_line(rgb, text, shot['line'], min(.155, shot['typeSize']*1.4),
-                   color, elapsed, settings, True)
+        draw_caption(rgb, shot, cue, time, settings)
         return rgb
 
     canvas = plate.copy()
@@ -213,6 +298,12 @@ def levels(path):
 
 def render(settings):
     shots = settings['shots']
+    if settings['cues']:
+        try:
+            settings['placement'] = CaptionPlacement()
+        except cv2.error:
+            # Preserve captions when the optional face detector is unavailable.
+            settings['placement'] = None
     cues = iter(settings['cues'])
     cue = next(cues, None)
     settings['frames'] = (list(thumbnails(settings['input']))
@@ -263,4 +354,5 @@ def render(settings):
     print('{}')
 
 
-render(json.load(sys.stdin.buffer))
+if __name__ == '__main__':
+    render(json.load(sys.stdin.buffer))

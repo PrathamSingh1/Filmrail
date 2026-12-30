@@ -67,11 +67,17 @@ export function measureColor(rgb: Buffer) {
 }
 type Scope = NonNullable<ReturnType<typeof measureColor>>;
 
+// Source IDs are immutable. Reuse only the numeric scope measurements, never pixels.
+const measurements = new Map<string, Scope>();
 async function sampleRanges(
   id: string,
   ranges: { start: number; duration: number }[],
   signal: AbortSignal,
 ) {
+  signal.throwIfAborted();
+  const key = JSON.stringify([id, ranges]);
+  const cached = measurements.get(key);
+  if (cached) return cached;
   const duration = ranges.reduce((sum, c) => sum + c.duration, 0);
   const count = Math.min(9, Math.max(1, Math.ceil(duration / 2)));
   const frames: Buffer[] = [];
@@ -104,7 +110,13 @@ async function sampleRanges(
       break;
     }
   }
-  return measureColor(Buffer.concat(frames));
+  const scope = measureColor(Buffer.concat(frames));
+  if (scope) {
+    if (measurements.size >= 128)
+      measurements.delete(measurements.keys().next().value!);
+    measurements.set(key, scope);
+  }
+  return scope;
 }
 
 export function balance(

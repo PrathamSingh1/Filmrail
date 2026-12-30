@@ -109,7 +109,14 @@ async function edit(
             : " reference scenes") +
           " · " +
           [...new Set(shots.map((s) => s.layout))].join(", ") +
-          ". Using source footage and dialogue."
+          ". Using source footage and dialogue." +
+          (shots[0]?.caption
+            ? " Matched a recurring caption row at " +
+              Math.round(shots[0].caption.line * 100) +
+              "% of frame height across " +
+              shots[0].caption.samples +
+              " samples. Placement adapts to faces."
+            : "")
         );
       },
       () => (reference ? undefined : "No reference attached."),
@@ -278,6 +285,14 @@ async function edit(
             .slice(1)
             .map((s) => s.start);
         if (shots.length) {
+          if (
+            shots[0]?.caption?.caps &&
+            !options.brand &&
+            !directions.some((text) =>
+              /sentence case|lowercase|normal case|no all caps/i.test(text),
+            )
+          )
+            plan.uppercase = true;
           const lastCaptionRequest = prompts.findLast((text) =>
             /captions?|subtitles?/i.test(text),
           );
@@ -295,7 +310,6 @@ async function edit(
             plan.captions = false;
           plan.composition = {
             shots,
-
             cues: [],
             motion:
               options.zoom === "auto" &&

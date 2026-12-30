@@ -197,7 +197,12 @@ test(
       projectId = randomUUID();
     t.after(async () => {
       for (const id of [ref, first, second, asset.id])
-        for (const suffix of [".mp4", ".draft.mp4", ".draft.mp4.json"])
+        for (const suffix of [
+          ".mp4",
+          ".draft.mp4",
+          ".draft.mp4.json",
+          ".reference-v2.json",
+        ])
           await rm(file(id, suffix), { force: true });
     });
     await runTool("ffmpeg", [
