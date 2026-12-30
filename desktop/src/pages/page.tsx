@@ -4,7 +4,13 @@ import {
   type Tool,
   type Template,
 } from "../components/LibraryTools";
-import { templateBrief, editDefaults, type Brand } from "../lib/studio";
+import {
+  reasoningLevels,
+  type ReasoningEffort,
+  templateBrief,
+  editDefaults,
+  type Brand,
+} from "../lib/studio";
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
@@ -52,7 +58,9 @@ import {
 
 const blank = (id: string): Tab => ({ id, name: "Untitled project" });
 const empty: Workspace = { projects: [], folders: [], assets: [] };
-type Defaults = Pick<Draft, "model" | "effort">;
+type Defaults = Pick<Draft, "model" | "effort"> & {
+  reasoningEffort?: ReasoningEffort;
+};
 export default function Page() {
   return (
     <AccountGate>
@@ -102,8 +110,13 @@ function Studio({
   }, [current]);
   const runs = histories[current] ?? [];
   const latest = runs.at(-1);
-  const savedDraft = drafts[current] ??
-    tab.initial ?? { ...emptyDraft(), ...defaults };
+  const fresh = tab.initial ?? emptyDraft();
+  const savedDraft = drafts[current] ?? {
+    ...fresh,
+    model: defaults.model,
+    effort: defaults.effort,
+    options: { reasoningEffort: defaults.reasoningEffort, ...fresh.options },
+  };
   const draft = {
     ...savedDraft,
     model: activeModel(session, savedDraft.model || defaults.model),
@@ -163,6 +176,11 @@ function Studio({
         setDefaults({
           model: activeModel(session, prefs.model),
           effort: prefs.effort,
+          reasoningEffort: reasoningLevels(session.reasoning).includes(
+            prefs.reasoningEffort,
+          )
+            ? prefs.reasoningEffort
+            : "auto",
         });
       } catch {
         localStorage.removeItem(storageKey);
@@ -250,12 +268,21 @@ function Studio({
     return () => window.removeEventListener("keydown", handle);
   }, [modal, busy, tool]);
 
-  async function save(name: string, folderId: string) {
+  async function save(
+    name: string,
+    folderId: string,
+    reasoningEffort?: ReasoningEffort,
+  ) {
     if (modal === "settings") {
-      const settings = { model: name, effort: folderId };
+      const settings = { model: name, effort: folderId, reasoningEffort };
       setDefaults(settings);
       localStorage.setItem(storageKey, JSON.stringify(settings));
-      if (!latest) update(settings);
+      if (!latest)
+        update({
+          model: name,
+          effort: folderId,
+          options: { ...draft.options, reasoningEffort },
+        });
     } else if (modal === "folder") {
       const folder = await request<Project>("/folders", { name });
       setData((old) => ({ ...old, folders: [...old.folders, folder] }));
@@ -483,6 +510,10 @@ function Studio({
               prompt,
               options: {
                 ...draft.options,
+                reasoningEffort:
+                  draft.model === "Codex"
+                    ? draft.options.reasoningEffort
+                    : undefined,
                 brand: draft.options.brand ?? brand,
                 marks: draft.marks,
                 parentId:
@@ -568,6 +599,7 @@ function Studio({
       )}
       <Composer
         models={session.connected}
+        reasoning={session.reasoning}
         preferences={() => setModal("preferences")}
         key={current}
         draft={draft}

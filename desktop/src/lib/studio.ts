@@ -1,6 +1,22 @@
 export const api = "";
 export type Provider = "Codex" | "Claude";
+export const reasoningLabels = {
+  auto: "Auto",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+  ultra: "Ultra",
+  persistent: "Persistent",
+};
+export type ReasoningEffort = keyof typeof reasoningLabels;
 export type Session = {
+  reasoning?: {
+    model: string;
+    defaultLevel: ReasoningEffort;
+    levels: ReasoningEffort[];
+  };
   id: string;
   email: string;
   connected: Provider[];
@@ -50,7 +66,16 @@ export type ReferenceStyle = {
     height: number;
   };
 };
+export function reasoningLevels(
+  info?: Session["reasoning"],
+): ReasoningEffort[] {
+  return [
+    "auto",
+    ...(info?.levels ?? (["low", "medium", "high", "xhigh"] as const)),
+  ];
+}
 export type EditOptions = {
+  reasoningEffort?: ReasoningEffort;
   referenceStyle?: ReferenceStyle;
   brand?: Brand;
   soundtrackId?: string;
@@ -270,6 +295,7 @@ export function startedActions(run: Run) {
 }
 export function editDefaults(run?: Run): EditOptions {
   const {
+    reasoningEffort,
     priority,
     platform,
     zoom,
@@ -279,6 +305,7 @@ export function editDefaults(run?: Run): EditOptions {
     referenceStyle,
   } = run?.options ?? emptyDraft().options;
   return {
+    reasoningEffort,
     priority,
     platform,
     zoom,

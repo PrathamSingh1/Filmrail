@@ -31,6 +31,9 @@ import {
 } from "lucide-react";
 import {
   request,
+  reasoningLevels,
+  reasoningLabels,
+  type ReasoningEffort,
   type Session,
   clock,
   poster,
@@ -401,7 +404,11 @@ export function Dialog({
   data: Workspace;
   close: () => void;
   open: Props["open"];
-  save: (name: string, folderId: string) => Promise<void>;
+  save: (
+    name: string,
+    folderId: string,
+    reasoningEffort?: ReasoningEffort,
+  ) => Promise<void>;
   defaults: DraftSettings;
   session: Session;
   disconnect: () => Promise<void>;
@@ -567,7 +574,13 @@ export function Dialog({
               onSubmit={(e) => {
                 e.preventDefault();
                 const form = new FormData(e.currentTarget);
-                save(String(form.get("model")), String(form.get("effort")));
+                save(
+                  String(form.get("model")),
+                  String(form.get("effort")),
+                  reasoningLevels(session.reasoning).find(
+                    (level) => level === form.get("reasoningEffort"),
+                  ),
+                );
               }}
             >
               <label>
@@ -578,8 +591,23 @@ export function Dialog({
                   ))}
                 </select>
               </label>
+              {session.connected.includes("Codex") && (
+                <label>
+                  Default Codex reasoning
+                  <select
+                    name="reasoningEffort"
+                    defaultValue={defaults.reasoningEffort ?? "auto"}
+                  >
+                    {reasoningLevels(session.reasoning).map((level) => (
+                      <option key={level} value={level}>
+                        {reasoningLabels[level]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
-                Default render effort
+                Default render quality
                 <select name="effort" defaultValue={defaults.effort}>
                   <option>Low</option>
                   <option>Medium</option>
@@ -714,4 +742,8 @@ export function Dialog({
     </dialog>
   );
 }
-type DraftSettings = { model: string; effort: string };
+type DraftSettings = {
+  model: string;
+  effort: string;
+  reasoningEffort?: ReasoningEffort;
+};

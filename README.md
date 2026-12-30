@@ -41,7 +41,7 @@ On Windows, when the VS Code OpenAI extension and the global npm Codex binary ar
 ## Try an edit
 
 1. Pick a starter project, select media thumbnails or drop clips into the composer. A reference video guides the layout. Ask to “match the reference duration” to limit the cut to its length.
-2. Try “Make a 12 second vertical edit with a warm grade and a fade. Add title \"Arrival\".” Low, Medium and High set the longest output edge to 854, 1280 or 1920 pixels.
+2. Try “Make a 12 second vertical edit with a warm grade and a fade. Add title \"Arrival\".” The resolution menu sets the longest output edge to 854, 1280 or 1920 pixels. With Codex, the brain menu controls reasoning for each planning request. Auto uses the model default. Choose a starting level in account settings. Retries keep the original selection. Edits that reuse a saved plan skip the model call.
 3. Expand an action to see its result. The player switches from the original to a short draft and then to the finished MP4. Open Timeline to seek to a segment.
 
 4. While work is in progress, send another instruction to redirect the edit. The worker stops the previous render and carries the instructions forward. Expand the activity card to see the steps that have started. The pixel display follows worker events and encoder progress. It does not predict a finish time.

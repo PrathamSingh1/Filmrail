@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  reasoningLevels,
   retryRequest,
   templateBrief,
   startedActions,
@@ -94,4 +95,21 @@ test("reference selection persists across revisions without replaying derived sc
   assert.ok(!("referenceScenes" in defaults));
   assert.equal(retryRequest(prior).referenceId, "demo");
   assert.deepEqual(retryRequest(prior).options.referenceStyle, referenceStyle);
+});
+
+test("Codex choices reflect the model and persist through revisions and retries", () => {
+  assert.deepEqual(reasoningLevels({ levels: ["medium", "high"] }), [
+    "auto",
+    "medium",
+    "high",
+  ]);
+  const run = {
+    effort: "Low",
+    model: "Codex",
+    options: { reasoningEffort: "xhigh" },
+  };
+  assert.equal(editDefaults(run).reasoningEffort, "xhigh");
+  assert.equal(retryRequest(run).options.reasoningEffort, "xhigh");
+  assert.equal(retryRequest(run).effort, "Low");
+  assert.equal(editDefaults({}).reasoningEffort, undefined);
 });

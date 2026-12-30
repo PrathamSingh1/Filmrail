@@ -196,6 +196,7 @@ async function edit(
           camera.zoom ??=
             previousCamera.zoom === "off" ? plan.zoom : previousCamera.zoom;
         const model = run.model as Provider;
+        let planner = "Reused the saved plan";
 
         if (
           saved &&
@@ -221,7 +222,12 @@ async function edit(
             assets.slice(1).map((a) => a.name),
             signal,
             saved,
+            options.reasoningEffort,
           );
+          planner =
+            model === "Codex"
+              ? "Codex · " + (options.reasoningEffort ?? "auto") + " reasoning"
+              : model;
           cutawayOrder = result.order;
           if (!saved) tags = result.tags;
         }
@@ -354,7 +360,7 @@ async function edit(
               plan.cycleSeconds +
               "s cycle. "
             : "") +
-          run.model +
+          planner +
           " · " +
           plan.style +
           " look. Applied your instructions at " +

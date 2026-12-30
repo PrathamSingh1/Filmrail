@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  plannerArgs,
   parseDecision,
   previousDecision,
   saveDecision,
 } from "../src/services/director.js";
 import { planEdits } from "../src/services/planner.js";
 import { parseSubtitles } from "../src/services/captions.js";
-import { instruction } from "../src/validation/input.js";
+import { editOptions, instruction } from "../src/validation/input.js";
 test("reviews apply only requested changes on top of the saved decision", () => {
   const initial = planEdits(
     ["warm, clean dialogue, subtle zoom in and out, add captions"],
@@ -93,4 +94,38 @@ test("SRT and WebVTT timestamps stay on the source timebase", () => {
     { text: "test", start: 2, end: 3 },
     { text: "subtitle", start: 4, end: 5 },
   ]);
+});
+
+test("reasoning only overrides explicit Codex plans and leaves render settings alone", () => {
+  const defaults = plannerArgs("Codex", "decision.json");
+  assert.ok(defaults.includes("--ignore-user-config"));
+  assert.equal(
+    defaults.some((arg) => arg.startsWith("model_reasoning_effort=")),
+    false,
+  );
+  assert.deepEqual(plannerArgs("Codex", "decision.json", "auto"), defaults);
+  for (const level of [
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+    "persistent",
+  ]) {
+    const { reasoningEffort } = editOptions.parse({ reasoningEffort: level });
+    const args = plannerArgs("Codex", "decision.json", reasoningEffort);
+    const index = args.indexOf('model_reasoning_effort="' + level + '"');
+    assert.equal(args[index - 1], "-c");
+    args.splice(index - 1, 2);
+    assert.deepEqual(args, defaults);
+    assert.deepEqual(
+      plannerArgs("Claude", "decision.json", reasoningEffort),
+      plannerArgs("Claude", "decision.json"),
+    );
+  }
+  assert.equal(
+    editOptions.safeParse({ reasoningEffort: "unsupported" }).success,
+    false,
+  );
 });

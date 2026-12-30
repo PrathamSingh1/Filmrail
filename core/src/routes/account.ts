@@ -3,6 +3,7 @@ import { Router, type Request, type RequestHandler } from "express";
 import { db } from "../lib/db.js";
 import {
   connectedAccounts,
+  codexReasoning,
   accountIssue,
   provider,
   type Provider,
@@ -43,8 +44,11 @@ function current(req: Request) {
   if (session && session.expires > Date.now()) return session;
   revoke(id);
 }
-function profile({ id, email, connected, preferred }: Session) {
-  return { id, email, connected, preferred };
+async function profile({ id, email, connected, preferred }: Session) {
+  const reasoning = connected.includes("Codex")
+    ? await codexReasoning()
+    : undefined;
+  return { id, email, connected, preferred, reasoning };
 }
 export const requireAccount: RequestHandler = (req, res, next) => {
   const session = current(req);
@@ -66,11 +70,9 @@ account.get("/account", async (req, res) => {
           a.status === "unavailable" && session.connected.includes(a.model),
       )
     )
-      return res
-        .status(503)
-        .json({
-          error: "Account verification temporarily unavailable. Check again.",
-        });
+      return res.status(503).json({
+        error: "Account verification temporarily unavailable. Check again.",
+      });
     session.connected = accounts
       .filter((a) => a.email === session.email)
       .map((a) => a.model);
@@ -80,7 +82,7 @@ account.get("/account", async (req, res) => {
   }
   res.json({
     accounts,
-    session: session?.connected.length ? profile(session) : null,
+    session: session?.connected.length ? await profile(session) : null,
   });
 });
 account.post("/login", async (req, res) => {
@@ -116,7 +118,7 @@ account.post("/login", async (req, res) => {
   setTimeout(() => revoke(sid), lifetime).unref();
   res
     .cookie("filmrail", sid, { ...options, maxAge: lifetime })
-    .json(profile(session));
+    .json(await profile(session));
 });
 account.post("/logout", (req, res) => {
   revoke(token(req));

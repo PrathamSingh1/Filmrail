@@ -1134,3 +1134,78 @@ button.paper:hover:not(:disabled) {
 .reference-dialog .reference-source button {
   flex-shrink: 0;
 }
+
+.composer {
+  container-type: inline-size;
+}
+.controls .selector.reasoningEffort > button > svg:first-child {
+  display: block;
+  width: 15px;
+}
+.reasoningEffort .menu {
+  width: 211px;
+  max-height: min(58vh, 450px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.controls .reasoningEffort .menu button {
+  padding-block: 5px;
+}
+.reasoningEffort .menu > small span {
+  display: block;
+  margin-top: 3px;
+  color: #aaaab3;
+}
+.controls .selector.effort .menu {
+  left: auto;
+  right: 0;
+}
+@container (max-width: 510px) {
+  .composer .controls {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .composer .controls .selector > button {
+    gap: 4px;
+    padding: 0 6px;
+    margin: 0;
+    font-size: 12px;
+  }
+  .controls .selector > button > svg:last-child {
+    display: none;
+  }
+  .controls .selector.reasoningEffort .menu {
+    left: -50px;
+  }
+}
+@container (max-width: 415px) {
+  .controls .selector.effort > button > svg:first-child {
+    display: block;
+  }
+  .controls .selector.effort > button span,
+  .controls .preferences span {
+    display: none;
+  }
+}
+
+@container (max-width: 350px) {
+  .compact .controls {
+    gap: 0;
+  }
+  .compact .controls > button:not(.send) {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+  .compact .controls .selector > button {
+    padding-inline: 5px;
+  }
+}
+@container (max-width: 300px) {
+  .compact .controls .selector.reasoningEffort > button > svg:first-child {
+    display: none;
+  }
+  .compact .controls > button:not(.send) {
+    width: 24px;
+  }
+}

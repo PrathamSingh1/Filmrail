@@ -1,3 +1,4 @@
+import type { Instruction } from "../validation/input.js";
 import { mkdtemp, rm, rmdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,6 +104,50 @@ export function readCutawayPlan(text: string) {
     text: JSON.stringify(choices),
   };
 }
+type ReasoningEffort = Instruction["options"]["reasoningEffort"];
+export function plannerArgs(
+  model: Provider,
+  schemaPath: string,
+  effort?: ReasoningEffort,
+) {
+  return model === "Codex"
+    ? [
+        "exec",
+        "--ignore-user-config",
+        "--ephemeral",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        "--disable",
+        "shell_tool",
+        "--disable",
+        "unified_exec",
+        "--disable",
+        "hooks",
+        "-c",
+        'web_search="disabled"',
+        "-c",
+        'forced_login_method="chatgpt"',
+        ...(effort && effort !== "auto"
+          ? ["-c", "model_reasoning_effort=" + JSON.stringify(effort)]
+          : []),
+        "--output-schema",
+        schemaPath,
+        "-",
+      ]
+    : [
+        "-p",
+        "--safe-mode",
+        "--tools",
+        "",
+        "--disallowedTools",
+        "mcp__*",
+        "--no-session-persistence",
+        "--output-format",
+        "text",
+      ];
+}
+
 export async function directEdit(
   model: Provider,
   plan: Plan,
@@ -110,43 +155,11 @@ export async function directEdit(
   cutaways: string[],
   signal: AbortSignal,
   saved?: Decision,
+  reasoningEffort?: ReasoningEffort,
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "filmrail-"));
   const schemaPath = join(cwd, "decision.json");
-  const args =
-    model === "Codex"
-      ? [
-          "exec",
-          "--ignore-user-config",
-          "--ephemeral",
-          "--skip-git-repo-check",
-          "--sandbox",
-          "read-only",
-          "--disable",
-          "shell_tool",
-          "--disable",
-          "unified_exec",
-          "--disable",
-          "hooks",
-          "-c",
-          'web_search="disabled"',
-          "-c",
-          'forced_login_method="chatgpt"',
-          "--output-schema",
-          schemaPath,
-          "-",
-        ]
-      : [
-          "-p",
-          "--safe-mode",
-          "--tools",
-          "",
-          "--disallowedTools",
-          "mcp__*",
-          "--no-session-persistence",
-          "--output-format",
-          "text",
-        ];
+  const args = plannerArgs(model, schemaPath, reasoningEffort);
   try {
     signal.throwIfAborted();
     const tagClips = !saved && cutaways.length > 0;
@@ -168,7 +181,12 @@ export async function directEdit(
       );
     }
     const baseline = saved ?? saveDecision(plan, []);
-    const cli = launch(model, args, 120000, signal, cwd);
+    const extended =
+      model === "Codex" &&
+      ["high", "xhigh", "max", "ultra", "persistent"].includes(
+        reasoningEffort ?? "",
+      );
+    const cli = launch(model, args, extended ? 300000 : 120000, signal, cwd);
     const result = await new Promise<string>((resolve, reject) => {
       let output = "";
       const fail = () =>

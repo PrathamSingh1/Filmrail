@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import {
   ArrowUp,
+  Brain,
   ArrowUpRight,
   Paperclip,
   AudioLines,
@@ -20,6 +21,10 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import {
+  reasoningLabels,
+  reasoningLevels,
+  type ReasoningEffort,
+  type Session,
   poster,
   starters,
   clock,
@@ -28,7 +33,23 @@ import {
   type Asset,
 } from "../lib/studio";
 
+type Selector = "model" | "effort" | "reasoningEffort";
+const renderSize: Record<string, string> = {
+  Low: "854 px",
+  Medium: "1280 px",
+  High: "1920 px",
+};
+const descriptions = {
+  low: "Quick planning",
+  medium: "Balance depth and speed",
+  high: "Complex edits",
+  xhigh: "Deeper analysis",
+  max: "Maximum depth",
+  ultra: "Max with task delegation",
+  persistent: "Long-running tasks",
+};
 type Props = {
+  reasoning?: Session["reasoning"];
   models: string[];
   hasReference: boolean;
   preferences: () => void;
@@ -198,6 +219,7 @@ export function FootageShelf({
 
 export function Composer({
   models,
+  reasoning,
   hasReference,
   preferences,
   draft,
@@ -216,7 +238,7 @@ export function Composer({
     const row = attachments.current;
     if (row) row.scrollLeft = row.scrollWidth;
   }, [draft.sources.length, draft.reference?.id]);
-  const [menu, setMenu] = useState<"model" | "effort" | null>(null);
+  const [menu, setMenu] = useState<Selector | null>(null);
   useEffect(() => {
     if (!menu) return;
     function dismiss(event: Event) {
@@ -247,30 +269,65 @@ export function Composer({
       </div>
     );
   }
-  function selector(key: "model" | "effort") {
-    const options =
+  function selector(key: Selector) {
+    const level = draft.options.reasoningEffort ?? "auto";
+    const title =
       key === "model"
-        ? models.map((name) => [
-            name,
-            name === "Codex" ? "ChatGPT account" : "Claude Code account",
-          ])
-        : [
-            ["Low", "854 px"],
-            ["Medium", "1280 px"],
-            ["High", "1920 px"],
-          ];
+        ? "AI model"
+        : key === "effort"
+          ? "Render quality"
+          : "Codex reasoning effort";
+    const current = key === "reasoningEffort" ? level : draft[key];
+    const value =
+      key === "reasoningEffort"
+        ? reasoningLabels[level]
+        : key === "effort"
+          ? renderSize[current]
+          : current;
+    const choices =
+      key === "model"
+        ? models.map((name) => ({
+            id: name,
+            label: name,
+            detail:
+              name === "Codex" ? "ChatGPT account" : "Claude Code account",
+          }))
+        : key === "effort"
+          ? Object.entries(renderSize).map(([label, detail]) => ({
+              id: label,
+              label,
+              detail,
+            }))
+          : reasoningLevels(reasoning).map((id) => ({
+              id,
+              label: reasoningLabels[id],
+              detail:
+                id === "auto"
+                  ? reasoning
+                    ? "Model default · " +
+                      reasoningLabels[reasoning.defaultLevel]
+                    : "Model default"
+                  : descriptions[id],
+            }));
     return (
-      <div className="selector">
+      <div className={"selector " + key}>
         <button
-          title={key === "model" ? "AI model" : "Render effort"}
+          title={title + " · " + value}
+          aria-label={title + ", " + value}
           aria-expanded={key === menu}
           onClick={(event) => {
             trigger.current = event.currentTarget;
             setMenu(menu === key ? null : key);
           }}
         >
-          {key === "model" ? <Sparkles /> : <ChartNoAxesColumnIncreasing />}
-          <span>{draft[key]}</span>
+          {key === "model" ? (
+            <Sparkles />
+          ) : key === "reasoningEffort" ? (
+            <Brain />
+          ) : (
+            <ChartNoAxesColumnIncreasing />
+          )}
+          <span>{value}</span>
           <ChevronDown />
         </button>
         <AnimatePresence>
@@ -284,15 +341,25 @@ export function Composer({
               transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
             >
               <small>
-                {key === "model" ? "Connected editors" : "Render effort"}
+                {key === "model" ? "Connected editors" : title}
+                {key === "reasoningEffort" && reasoning && (
+                  <span>{reasoning.model}</span>
+                )}
               </small>
-              {options.map(([label, detail]) => (
+              {choices.map(({ id, label, detail }) => (
                 <button
-                  key={label}
-                  aria-pressed={draft[key] === label}
+                  key={id}
+                  aria-pressed={current === id}
                   onClick={() => {
                     trigger.current?.focus();
-                    update({ [key]: label });
+                    if (key === "reasoningEffort")
+                      update({
+                        options: {
+                          ...draft.options,
+                          reasoningEffort: id as ReasoningEffort,
+                        },
+                      });
+                    else update({ [key]: id });
                     setMenu(null);
                   }}
                 >
@@ -300,7 +367,7 @@ export function Composer({
                     {label}
                     <small>{detail}</small>
                   </span>
-                  {draft[key] === label && <Check />}
+                  {current === id && <Check />}
                 </button>
               ))}
             </motion.div>
@@ -387,6 +454,7 @@ export function Composer({
             </button>
           )}
           {selector("model")}
+          {draft.model === "Codex" && selector("reasoningEffort")}
           {selector("effort")}
           <button
             className="preferences"

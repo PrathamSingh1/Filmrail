@@ -3,6 +3,7 @@ import type { Mark } from "../lib/studio";
 import { toast } from "sonner";
 import { StylePad } from "./StylePad";
 import {
+  reasoningLabels,
   startedActions,
   durationOf,
   request,
@@ -224,7 +225,13 @@ function Turn({
           </small>
         ))}
       </div>
-      <div className="effort-label">Effort {run.effort}</div>
+      <div className="effort-label">
+        {run.model === "Codex" &&
+          "Reasoning " +
+            reasoningLabels[run.options?.reasoningEffort ?? "auto"] +
+            " · "}
+        Render {run.effort}
+      </div>
       <div className="feed-box">
         <button
           className="feed-title"

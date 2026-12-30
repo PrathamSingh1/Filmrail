@@ -6,6 +6,15 @@ import { createInterface } from "node:readline";
 import { z } from "zod";
 
 export const provider = z.enum(["Codex", "Claude"]);
+export const reasoningEffort = z.enum([
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+  "ultra",
+  "persistent",
+]);
 export type Provider = z.infer<typeof provider>;
 export type Identity = { model: Provider; email: string };
 export type Availability = {
@@ -104,11 +113,11 @@ export function verifyIdentity(model: Provider, result: unknown): Availability {
     : { model, status: "signed-out" };
 }
 
-async function readCodex() {
+async function readCodex(method: "account/read" | "model/list") {
   const cli = launch(
     "Codex",
     ["app-server", "-c", 'forced_login_method="chatgpt"'],
-    12000,
+    method === "model/list" ? 4000 : 12000,
   );
   const lines = createInterface({ input: cli.stdout });
   cli.on("error", () => lines.close());
@@ -130,18 +139,42 @@ async function readCodex() {
       if (message.id === 1) {
         send({ method: "initialized", params: {} });
         send({
-          method: "account/read",
+          method,
           id: 2,
-          params: { refreshToken: false },
+          params:
+            method === "account/read"
+              ? { refreshToken: false }
+              : { limit: 100 },
         });
       }
-      if (message.id === 2) return message.result?.account;
+      if (message.id === 2) return message.result;
     }
     throw Error("Codex did not respond.");
   } finally {
     lines.close();
     cli.stdin.end();
     cli.kill();
+  }
+}
+
+export async function codexReasoning() {
+  try {
+    const { data } = await readCodex("model/list");
+    const model = data.find((entry: { isDefault: boolean }) => entry.isDefault);
+    if (!model) return;
+    const levels = reasoningEffort.options.filter((level) =>
+      model.supportedReasoningEfforts.some(
+        (item: { reasoningEffort: string }) => item.reasoningEffort === level,
+      ),
+    );
+    return {
+      model: model.model as string,
+      defaultLevel: model.defaultReasoningEffort as string,
+      levels,
+    };
+  } catch {
+    // Model discovery is optional. A failed lookup must never block sign-in.
+    return;
   }
 }
 
@@ -161,7 +194,9 @@ async function probeAccount(model: Provider): Promise<Availability> {
   try {
     return verifyIdentity(
       model,
-      model === "Codex" ? await readCodex() : await readClaude(),
+      model === "Codex"
+        ? (await readCodex("account/read"))?.account
+        : await readClaude(),
     );
   } catch {
     return { model, status: "unavailable" };
