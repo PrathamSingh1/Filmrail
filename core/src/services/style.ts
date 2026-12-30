@@ -41,7 +41,7 @@ export type Composition = {
   shots: Shots;
   cues: Word[];
   motion: boolean;
-  grade?: boolean;
+
   brand?: Options["brand"];
   zone: (typeof zones)[Platform];
 };

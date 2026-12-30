@@ -24,7 +24,8 @@ import {
 } from "./render.js";
 import { cameraRequest, impactTimes } from "./motion.js";
 import { frameSources, type Framing } from "./framing.js";
-import { lookDistance, matchColor, sampleLook } from "./reference.js";
+import { prepareGrades } from "./grading.js";
+import { lookDistance, sampleLook } from "./reference.js";
 import { inspectStyle, timeScenes, type Shots } from "./style.js";
 import { zones, captionCues, captionTrack, type Word } from "./captions.js";
 import { alignSubtitles, formatSrt } from "./subtitles.js";
@@ -43,7 +44,7 @@ async function edit(
   let tags: string[][] = [];
   let section: string | undefined;
   let appliedStyle: Instruction["options"]["stylePad"];
-  let look: Awaited<ReturnType<typeof sampleLook>> | undefined;
+
   let shots: Shots = [];
   let clips: Clip[];
   let savedCut: ReturnType<typeof previousCut>;
@@ -93,9 +94,8 @@ async function edit(
       "LOOK",
       "Reading reference video",
       async (report) => {
-        if (!board) look = await sampleLook(reference!.id, signal);
         if (options.referenceStyle?.mode === "grade")
-          return "Sampled reference color only.";
+          return "Color only. Reference and source will be measured together after cutting.";
         shots = await inspectStyle(
           reference!,
           options.referenceStyle,
@@ -295,7 +295,7 @@ async function edit(
             plan.captions = false;
           plan.composition = {
             shots,
-            grade: plan.matchReference,
+
             cues: [],
             motion:
               options.zoom === "auto" &&
@@ -518,7 +518,11 @@ async function edit(
         ];
         // Keep footage and dialogue local. The CLI only expands the supplied filenames.
         const ranked = [];
-        const target = look ?? (await sampleLook(assets[0].id, signal, 3));
+        const target = await sampleLook(
+          (reference && !board ? reference : assets[0]).id,
+          signal,
+          3,
+        );
         for (const candidate of candidates) {
           const sample = await sampleLook(candidate.id, signal, 3);
           ranked.push({
@@ -585,23 +589,19 @@ async function edit(
     ],
     [
       "COLOR",
-      "Setting the grade",
-      async () => {
-        if (
-          look &&
+      "Balancing color and matching the grade",
+      async (report) => {
+        const target =
+          !board &&
           (plan.matchReference || options.referenceStyle?.mode === "grade")
-        ) {
-          plan.gradeFilter = matchColor(
-            await sampleLook(assets[0].id, signal),
-            look,
-          );
-          return "Matched brightness, saturation and warmth to the reference, with limits to preserve detail.";
-        }
-        return (
-          "Selected the " +
-          plan.style +
-          " color profile based on the edit instructions."
-        );
+            ? reference
+            : undefined;
+        if (
+          plan.bypassGrade ||
+          (!target && !plan.correctColor && plan.style === "natural")
+        )
+          return "Preserved original colors.";
+        return prepareGrades(plan, clips, target, signal, report);
       },
     ],
     [

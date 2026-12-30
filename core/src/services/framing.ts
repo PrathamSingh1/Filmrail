@@ -53,7 +53,11 @@ export function frameFilter(
   index: number,
 ) {
   const scale =
-    "scale=" + width + ":" + height + ":force_original_aspect_ratio=";
+    "scale=" +
+    width +
+    ":" +
+    height +
+    ":out_color_matrix=bt709:out_range=tv:force_original_aspect_ratio=";
   const cover = scale + "increase,crop=" + width + ":" + height;
   const scenes = framing.get(asset.id);
   if (!scenes) return cover;

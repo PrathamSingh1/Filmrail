@@ -1,9 +1,10 @@
+import type { Grade } from "./grading.js";
 import type { Instruction } from "../validation/input.js";
 import { cameraRequest, type Zoom } from "./motion.js";
 import type { Composition } from "./style.js";
 import { matchLength, requestedDuration } from "./timing.js";
 import { planEffects } from "./effects.js";
-type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
+export type Style = "cinematic" | "natural" | "mono" | "warm" | "cool";
 export type Platform = "original" | "reels" | "shorts";
 
 export function planEdits(
@@ -13,6 +14,8 @@ export function planEdits(
 ) {
   let style = inferred;
   let matchReference = !!reference;
+  let bypassGrade = false,
+    correctColor = false;
   let platform: Platform = "original";
   let captionWords: 1 | 2 = 2;
   let removeFillers = false;
@@ -86,6 +89,20 @@ export function planEdits(
       uppercase = false;
     if (/\bsf[ -]?(pro|display)\b/.test(text)) sfPro = true;
     if (/\barial\b/.test(text)) sfPro = false;
+    if (
+      /colou?r grad|grade|colou?r correct|white balance|cinematic|warm|cool|match (?:the )?reference/.test(
+        text,
+      )
+    ) {
+      correctColor = true;
+      bypassGrade = false;
+    }
+    if (
+      /no (?:colou?r )?grad|without (?:a |the )?(?:colou?r )?grad|original colou?rs?|remove (?:the )?(?:colou?r )?grad/.test(
+        text,
+      )
+    )
+      bypassGrade = true;
     if (/cinema|dramatic|movie|trailer/.test(text)) style = "cinematic";
     if (
       /cinema|dramatic|movie|trailer|warm|golden|vintage|cool|cold|icy|black\s*(and|&|\+)\s*white|noir|monochrome|gr[ae]yscale|original colou?r|natural|no grade|neutral/.test(
@@ -145,7 +162,9 @@ export function planEdits(
     broll,
     sfx,
     inserts: [] as { id: string; start: number; duration: number }[],
-    gradeFilter: "",
+    grades: new Map<string, Grade>(),
+    bypassGrade,
+    correctColor,
     referenceCuts: [] as number[],
     platform,
     captionWords,

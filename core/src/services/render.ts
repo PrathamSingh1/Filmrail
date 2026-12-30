@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { colorCube, prepareGrades } from "./grading.js";
 import { composite } from "./style.js";
 import { readFile, access, rm } from "node:fs/promises";
 import { editOptions } from "../validation/input.js";
@@ -18,13 +19,6 @@ import { shutterFilter } from "./effects.js";
 import { frameFilter, type Framing } from "./framing.js";
 import type { Instruction } from "../validation/input.js";
 
-export const grades = {
-  cinematic: "eq=contrast=1.13:saturation=0.88,colorbalance=bs=0.06:rh=0.08",
-  mono: "hue=s=0",
-  warm: "colorbalance=rs=0.07:rm=0.09:bm=-0.09",
-  cool: "colorbalance=bs=0.08:bm=0.08:rm=-0.05",
-  natural: "null",
-};
 export type Clip = {
   assetId: string;
   start: number;
@@ -137,6 +131,23 @@ export async function renderVideo(
   const ratio = plan.aspect || assets[0].width / assets[0].height;
   const width = Math.max(2, Math.round((size * Math.min(1, ratio)) / 2) * 2);
   const height = Math.max(2, Math.round(size / Math.max(1, ratio) / 2) * 2);
+  // Direct renders (including style previews) can skip the editor's COLOR step.
+  if (!plan.bypassGrade && plan.style !== "natural" && !plan.grades.size)
+    await prepareGrades(plan, clips, undefined, signal, () => {});
+  const cubes = new Map(
+    [...plan.grades.keys()].map((id, index) => [
+      id,
+      run.id + "-grade-" + index + ".cube",
+    ]),
+  );
+  function gradeFilter(id: string) {
+    const cube = cubes.get(id);
+    return cube
+      ? "scale=in_color_matrix=bt709:out_range=full,format=gbrp,lut3d=file=" +
+          cube +
+          ":interp=tetrahedral,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+      : "null";
+  }
   const args: string[] = [];
   const pictureFilters: string[] = [];
   const soundFilters: string[] = [];
@@ -179,7 +190,7 @@ export async function renderVideo(
       ),
       "setsar=1",
       "format=yuv420p",
-      plan.gradeFilter || grades[plan.style],
+      gradeFilter(asset.id),
     ];
     video.push(
       "setpts=(PTS-STARTPTS)/" + plan.speed,
@@ -236,7 +247,7 @@ export async function renderVideo(
           inputIndex,
         ) +
         ",setsar=1,fps=24," +
-        (plan.gradeFilter || grades[plan.style]) +
+        gradeFilter(source.id) +
         ",setpts=PTS-STARTPTS+" +
         insert.start +
         "/TB[" +
@@ -353,6 +364,7 @@ export async function renderVideo(
       args.slice(0, soundtrack ? -input("").length - 2 : undefined),
       pictureFilters.join(";").replaceAll(run.id, "<run>"),
       plan.title,
+      [...plan.grades],
       plan.composition,
       plan.composition?.shots.some((s) => s.layout === "silhouette")
         ? [soundFilters, soundtrack]
@@ -389,6 +401,11 @@ export async function renderVideo(
     layers = path + ".layers.mp4";
   const crf = run.effort === "High" ? "18" : "22";
   try {
+    if (!reuseVideo)
+      for (const [id, cube] of cubes)
+        await writeFile(file(cube, ""), colorCube(plan.grades.get(id)!), {
+          signal,
+        });
     let pending = "";
     await runTool(
       "ffmpeg",
@@ -418,6 +435,7 @@ export async function renderVideo(
               "-crf",
               styled ? "14" : crf,
             ]),
+        ...(reuseVideo ? [] : ["-colorspace", "bt709", "-color_range", "tv"]),
         "-c:a",
         reuseAudio ? "copy" : "aac",
         "-movflags",
@@ -486,6 +504,8 @@ export async function renderVideo(
       report(96);
     }
   } finally {
+    for (const cube of cubes.values())
+      await rm(file(cube, ""), { force: true });
     if (styled)
       await Promise.all(
         [base, layers].map((p) => rm(p, { force: true, maxRetries: 3 })),

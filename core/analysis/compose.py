@@ -152,11 +152,6 @@ def compose(rgb, plate, shot, cue, time, phase, settings, presenter, envelope):
             move = shot['motion']*(1-phase)
         if move:
             rgb = cv2.warpAffine(rgb, cv2.getRotationMatrix2D((w/2, h/2), 0, 1+.105*move), (w, h))
-        if settings.get('grade'):
-            # A restrained local color cast preserves detail through palette changes.
-            tint = np.array(shot['base'], dtype='float32')
-            shift = np.clip((tint-tint.mean())*.19, -13, 13)
-            rgb = cv2.add(rgb, tuple(shift.tolist()))
         if shot['ink'] == 0 and not settings.get('brand'):
             color = (16, 16, 18)
         write_line(rgb, text, shot['line'], min(.155, shot['typeSize']*1.4),
@@ -232,6 +227,8 @@ def render(settings):
         video = source.streams.video[0]
         stream.codec_context.width, stream.codec_context.height = video.codec_context.width, video.codec_context.height
         stream.codec_context.pix_fmt = 'yuv420p'
+        stream.codec_context.colorspace = 1  # BT.709 matrix, limited video range
+        stream.codec_context.color_range = 1
         stream.codec_context.options = {'preset': 'veryfast', 'crf': settings['crf'], 'threads': '4'}
         presenter = None
         index, progress = -1, -1
@@ -249,10 +246,11 @@ def render(settings):
                         presenter = Presenter()
                 end = shots[index+1]['start'] if index+1 < len(shots) else settings['duration']
             phase = min(1, (time-shot['start'])/max(.05, end-shot['start']))
-            output = compose(frame.to_ndarray(format='rgb24'), plate, shot,
+            output = compose(frame.reformat(format='rgb24', src_colorspace='ITU709').to_ndarray(), plate, shot,
                              cue if cue and cue['start'] <= time else None, time,
                              1-(1-phase)**2, settings, presenter, envelope)
             image = av.VideoFrame.from_ndarray(output, format='rgb24')
+            image = image.reformat(format='yuv420p', dst_colorspace='ITU709')
             image.pts = i
             for packet in stream.encode(image):
                 dest.mux(packet)

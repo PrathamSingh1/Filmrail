@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { measureFrames, matchColor } from "../src/services/reference.js";
+import { measureFrames } from "../src/services/reference.js";
 import { planEdits } from "../src/services/planner.js";
 import { timeScenes, type Shots } from "../src/services/style.js";
 import { editOptions } from "../src/validation/input.js";
@@ -36,10 +36,6 @@ test("reference cuts rotate silent clips without repeating frames", async () => 
   assert.equal(
     planEdits(["natural colors"], "warm", assets[0]).matchReference,
     false,
-  );
-  assert.match(
-    matchColor(measureFrames(dark), measureFrames(light)),
-    /brightness=0.120/,
   );
 });
 

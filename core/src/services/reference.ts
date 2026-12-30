@@ -59,24 +59,6 @@ export async function sampleLook(
   return measureFrames(output);
 }
 type Look = ReturnType<typeof measureFrames>;
-export function matchColor(source: Look, target: Look) {
-  const clamp = (x: number, limit: number) =>
-    Math.max(-limit, Math.min(limit, x));
-  const brightness = clamp((target.light - source.light) / 350, 0.12);
-  const saturation = 1 + clamp((target.chroma - source.chroma) / 100, 0.35);
-  const shift = clamp((target.warmth - source.warmth) / 450, 0.09);
-  return (
-    "eq=brightness=" +
-    brightness.toFixed(3) +
-    ":saturation=" +
-    saturation.toFixed(3) +
-    ",colorbalance=rm=" +
-    shift.toFixed(3) +
-    ":bm=" +
-    (-shift).toFixed(3)
-  );
-}
-
 export function lookDistance(a: Look, b: Look) {
   return (
     (Math.abs(a.light - b.light) +
